@@ -81,6 +81,14 @@
   .codex-item{font-size:12px;color:var(--ink-2);display:flex;gap:8px;align-items:baseline;}
   .codex-item b{font-weight:600;color:var(--ink);}
   .codex-item span{margin-left:auto;font-size:10.5px;color:var(--ink-3);white-space:nowrap;}
+  .codex-item:not(.done) b{font-weight:500;color:var(--ink-3);}
+  .codex-item.done b::before{content:"✓ ";color:var(--green);font-weight:700;}
+  .codex-item:not(.done) b::before{content:"· ";color:var(--ink-3);}
+  .codex-scope{font-size:10.5px;color:var(--ink-3);font-weight:400;letter-spacing:0;}
+  .codex-mbox{width:min(460px,100%);max-height:min(78vh,620px);display:flex;flex-direction:column;}
+  .codex-mbox h3{display:flex;align-items:baseline;gap:8px;justify-content:space-between;}
+  .codex-mbody{overflow-y:auto;margin-top:4px;min-height:0;flex:1 1 auto;}
+  .codex-mbox .codex-list{max-height:none;overflow:visible;}
 
   /* ================= 房间 ================= */
   #room{position:fixed;inset:0;display:flex;flex-direction:column;background:var(--paper);}
@@ -319,6 +327,7 @@
       <div class="rname">房间 <b id="codeTxt">----</b><span id="rolePill" class="pill host">主持人</span></div>
       <div class="rsub"><span id="hostDot" class="dot"></span><span id="hostTxt">等待主持人</span><span class="sep">·</span><span id="countTxt">0 人</span></div>
     </div>
+    <button class="hbtn" id="codexBtn" type="button">图鉴</button>
     <button class="hbtn" id="copyBtn" type="button">复制房号</button>
   </header>
 
@@ -348,6 +357,13 @@
         <button id="mNo" type="button">取消</button>
         <button id="mYes" type="button" class="yes">确定</button>
       </div>
+    </div>
+  </div>
+  <div id="codexModal" class="modal hidden">
+    <div class="mbox codex-mbox">
+      <h3>我的汤品图鉴</h3>
+      <div id="codexBody" class="codex-mbody"><div class="rempty">正在读图鉴…</div></div>
+      <div class="mrow" style="margin-top:14px"><button id="codexClose" type="button">关闭</button></div>
     </div>
   </div>
 </section>
@@ -521,31 +537,60 @@
 
   /* ---------------- 汤品图鉴 ---------------- */
   var RESULT_CN = { correct: '猜对', win: '直接判赢', revealed: '揭晓' };
+  var CODEX = null;
+  function codexHtml(d, full) {
+    var all = (d && d.all) || [];
+    var total = (d && d.total) || all.length;
+    var done = (d && typeof d.done === 'number') ? d.done : all.filter(function (x) { return x.done; }).length;
+    var pct = total ? Math.round(done * 100 / total) : 0;
+    var who = d && d.scope === 'account'
+      ? '账号：' + esc(d.name || '已登录')
+      : '本机未登录，记录只在这台设备';
+    var html = '<div class="codex-sum"><span>已通关 <b>' + done + '</b> / ' + total + '</span>' +
+      '<span class="codex-scope">' + who + '</span></div>' +
+      '<div class="codex-bar"><i style="width:' + pct + '%"></i></div>';
+    if (!all.length) {
+      html += '<div class="rempty">图鉴暂时读不到，刷新一下再试。</div>';
+      return html;
+    }
+    html += '<div class="codex-list' + (full ? ' full' : '') + '">' + all.map(function (x) {
+      var right = x.done
+        ? esc(RESULT_CN[x.lastResult] || '已通关') + (x.times > 1 ? ' ×' + x.times : '')
+        : '未通关';
+      return '<div class="codex-item' + (x.done ? ' done' : '') + '"><b>' + esc(x.title) +
+        '</b><span>' + right + '</span></div>';
+    }).join('') + '</div>';
+    return html;
+  }
+  function renderCodexBox() {
+    var box = $('codexBox');
+    if (!box) return;
+    box.innerHTML = CODEX ? codexHtml(CODEX, false) : '<div class="rempty">图鉴暂时读不到</div>';
+  }
   function loadCodex() {
-    fetch('/api/soup/codex').then(function (r) { return r.json(); }).then(function (d) {
-      var box = $('codexBox');
-      if (!box) return;
-      var items = (d && d.items) || [], total = (d && d.total) || 0, done = items.length;
-      var pct = total ? Math.round(done * 100 / total) : 0;
-      var html = '<div class="codex-sum"><span>已通关 <b>' + done + '</b> / ' + total + '</span>' +
-        (done ? '<span style="font-size:11px;color:var(--ink-3)">默认不再重复出</span>' : '') + '</div>' +
-        '<div class="codex-bar"><i style="width:' + pct + '%"></i></div>';
-      if (items.length) {
-        html += '<div class="codex-list">' + items.map(function (x) {
-          return '<div class="codex-item"><b>' + esc(x.title) +
-            (x.times > 1 ? ' ×' + x.times : '') + '</b><span>' +
-            esc(RESULT_CN[x.lastResult] || '完成') + '</span></div>';
-        }).join('') + '</div>';
-      } else {
-        html += '<div class="rempty">还没有通关记录，打完一碗汤就会记在这里。</div>';
-      }
-      box.innerHTML = html;
+    return fetch('/api/soup/codex').then(function (r) { return r.json(); }).then(function (d) {
+      CODEX = d && d.ok ? d : null;
+      renderCodexBox();
+      return CODEX;
     }).catch(function () {
-      var box = $('codexBox');
-      if (box) box.innerHTML = '<div class="rempty">图鉴暂时读不到</div>';
+      CODEX = null;
+      renderCodexBox();
+      return null;
     });
   }
   loadCodex();
+
+  $('codexBtn').onclick = function () {
+    $('codexModal').classList.remove('hidden');
+    $('codexBody').innerHTML = '<div class="rempty">正在读图鉴…</div>';
+    loadCodex().then(function (d) {
+      $('codexBody').innerHTML = d ? codexHtml(d, true) : '<div class="rempty">图鉴暂时读不到</div>';
+    });
+  };
+  $('codexClose').onclick = function () { $('codexModal').classList.add('hidden'); };
+  $('codexModal').addEventListener('click', function (e) {
+    if (e.target === $('codexModal')) $('codexModal').classList.add('hidden');
+  });
 
   function loadPuzzles() {
     if (PUZZLES) return;
@@ -607,7 +652,10 @@
     render();
 
     if (st.isHost && prevOpen >= 0 && st.openQuestions > prevOpen) toast('有新的提问');
-    if (prevPhase && prevPhase !== 'over' && st.phase === 'over') toast('汤底揭晓了');
+    if (prevPhase && prevPhase !== 'over' && st.phase === 'over') {
+      toast('汤底揭晓了');
+      loadCodex();
+    }
   }
 
   /* ---------------- 渲染 ---------------- */

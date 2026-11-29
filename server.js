@@ -138,7 +138,7 @@ const YU = require('./yu.js')({ DATA, MAX_UPLOAD, json, send, readBody, readRaw,
 const LX = require('./lx.js')({ DATA, json, readBody, normCode });
 
 /* 「海龟汤」联机：主持人 + 多参与者；题库与判定协议见 soup-content.js */
-const SOUP = require('./soup.js')({ DATA, json, readBody, normCode });
+const SOUP = require('./soup.js')({ DATA, json, readBody, normCode, AUTH });
 
 /* 「并肩割草」：AI 驾驶适配层（游戏本体在 public/survivor/，不改其源码） */
 const SURVIVOR = require('./survivor.js')({ DATA, json, readBody });

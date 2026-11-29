@@ -17,7 +17,7 @@ const path = require('path');
 const CONTENT = require('./soup-content.js');
 
 module.exports = function createSoup(ctx) {
-  const { DATA, json, readBody, normCode } = ctx;
+  const { DATA, json, readBody, normCode, AUTH } = ctx;
   const DIR = path.join(DATA, 'soup');
   try { fs.mkdirSync(DIR, { recursive: true }); } catch (e) { console.error('[soup dir]', e.message); }
 
@@ -40,13 +40,94 @@ module.exports = function createSoup(ctx) {
   /* 鱼的加入方式：由建房/进房的人决定，不选就不加入。 */
   const FISH_MODES = ['none', 'host', 'player'];
 
-  /* 汤品图鉴：全局记录打过的汤，默认不再重复出；主持人仍可手动重打。 */
+  /* ============================================================
+     汤品图鉴 · 按账号隔离
+     ------------------------------------------------------------
+     同一个 data/soup-codex.json，结构从「题目 -> 记录」升级为
+     { version: 2, accounts: { <uid>: { <题目id>: 记录 } } }。
+     · 账号 uid 来自登录 cookie（AUTH.userOf），不是浏览器 pid；
+       同一账号换设备、换 pid，图鉴仍跟着账号走。
+     · 没登录的本机访问归到 local，保证本地自测也能看到记录。
+     · 旧的全局存档（扁平结构）启动时自动并入管理员账号，不丢数据。
+     ============================================================ */
   const CODEX_PATH = path.join(DATA, 'soup-codex.json');
-  let codex = {};
-  try {
-    if (fs.existsSync(CODEX_PATH)) codex = JSON.parse(fs.readFileSync(CODEX_PATH, 'utf8')) || {};
-  } catch (e) { console.error('[soup codex]', e.message); }
+  const CODEX_VERSION = 2;
+  const OWNER_RE = /^[A-Za-z0-9_-]{1,40}$/;
+  const LOCAL_OWNER = 'local';
+
+  let codex = { version: CODEX_VERSION, accounts: Object.create(null) };
   let codexTimer = null;
+
+  function normOwner(uid) {
+    const s = String(uid == null ? '' : uid);
+    return OWNER_RE.test(s) ? s : LOCAL_OWNER;
+  }
+  function ownerOfReq(req) {
+    try {
+      const acc = AUTH && AUTH.userOf ? AUTH.userOf(req) : null;
+      if (acc && acc.uid) return { uid: normOwner(acc.uid), name: acc.name || '', scope: 'account' };
+    } catch (e) { /* 账号服务异常时退回本机记录，不影响开局 */ }
+    return { uid: LOCAL_OWNER, name: '', scope: 'local' };
+  }
+  function codexEntry(uid, id) {
+    const m = codex.accounts[normOwner(uid)];
+    return m && id && Object.prototype.hasOwnProperty.call(m, id) ? m[id] : null;
+  }
+  function loadCodex() {
+    let raw = null;
+    try {
+      if (fs.existsSync(CODEX_PATH)) raw = JSON.parse(fs.readFileSync(CODEX_PATH, 'utf8'));
+    } catch (e) { console.error('[soup codex]', e.message); return; }
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return;
+
+    /* 新格式 */
+    if (raw.version === CODEX_VERSION && raw.accounts && typeof raw.accounts === 'object') {
+      for (const uid of Object.keys(raw.accounts)) {
+        const src = raw.accounts[uid];
+        if (!src || typeof src !== 'object' || Array.isArray(src)) continue;
+        const dst = Object.create(null);
+        for (const id of Object.keys(src)) {
+          const e = src[id];
+          if (!e || typeof e !== 'object' || typeof e.title !== 'string') continue;
+          dst[id] = {
+            title: cleanStr(e.title, 80),
+            difficulty: CONTENT.DIFFICULTY[e.difficulty] ? e.difficulty : 'medium',
+            times: Math.max(0, Number(e.times) || 0),
+            firstAt: Number(e.firstAt) || 0,
+            lastAt: Number(e.lastAt) || 0,
+            lastResult: ['correct', 'win', 'revealed'].includes(e.lastResult) ? e.lastResult : '',
+            lastRoom: cleanStr(e.lastRoom, 12),
+          };
+        }
+        codex.accounts[normOwner(uid)] = dst;
+      }
+      return;
+    }
+
+    /* 旧格式：整个文件就是一张全局图鉴。归到管理员账号，避免升级后清零。 */
+    const legacyUid = normOwner((AUTH && AUTH.ADMIN_UID) || 'legacy');
+    const target = codex.accounts[legacyUid] || (codex.accounts[legacyUid] = Object.create(null));
+    let moved = 0;
+    for (const id of Object.keys(raw)) {
+      const e = raw[id];
+      if (!e || typeof e !== 'object' || typeof e.title !== 'string') continue;
+      if (target[id]) continue;
+      target[id] = {
+        title: cleanStr(e.title, 80),
+        difficulty: CONTENT.DIFFICULTY[e.difficulty] ? e.difficulty : 'medium',
+        times: Math.max(0, Number(e.times) || 0),
+        firstAt: Number(e.firstAt) || 0,
+        lastAt: Number(e.lastAt) || 0,
+        lastResult: ['correct', 'win', 'revealed'].includes(e.lastResult) ? e.lastResult : '',
+        lastRoom: cleanStr(e.lastRoom, 12),
+      };
+      moved += 1;
+    }
+    if (moved) {
+      console.log('[soup codex] 旧全局图鉴已迁移到管理员账号 ' + legacyUid + '：' + moved + ' 条');
+      saveCodex();
+    }
+  }
   function saveCodex() {
     clearTimeout(codexTimer);
     codexTimer = setTimeout(() => {
@@ -55,25 +136,34 @@ module.exports = function createSoup(ctx) {
       catch (e) { console.error('[soup codex save]', e.message); }
     }, 500);
   }
-  function codexEntry(id) {
-    return id && codex[id] ? codex[id] : null;
-  }
   function recordCodex(r, result) {
     const p = puzzleOf(r);
     if (!p) return;
     const now = Date.now();
-    const e = codex[p.id] || (codex[p.id] = {
-      title: p.title, difficulty: p.difficulty, times: 0, firstAt: now, lastAt: 0, lastResult: '', lastRoom: '',
+    /* 只记在场的人：掉线十分钟以上、早就不在房里的人不补记。 */
+    const owners = [];
+    r.users.forEach((u) => {
+      if (!u || !isOnline(u)) return;
+      const uid = normOwner(u.uid);
+      if (owners.indexOf(uid) < 0) owners.push(uid);
     });
-    e.title = p.title;
-    e.difficulty = p.difficulty;
-    e.times = (Number(e.times) || 0) + 1;
-    e.firstAt = Number(e.firstAt) || now;
-    e.lastAt = now;
-    e.lastResult = result;
-    e.lastRoom = r.code;
+    if (!owners.length) owners.push(LOCAL_OWNER);
+    owners.forEach((uid) => {
+      const m = codex.accounts[uid] || (codex.accounts[uid] = Object.create(null));
+      const e = m[p.id] || (m[p.id] = {
+        title: p.title, difficulty: p.difficulty, times: 0, firstAt: now, lastAt: 0, lastResult: '', lastRoom: '',
+      });
+      e.title = p.title;
+      e.difficulty = p.difficulty;
+      e.times = (Number(e.times) || 0) + 1;
+      e.firstAt = Number(e.firstAt) || now;
+      e.lastAt = now;
+      e.lastResult = result;
+      e.lastRoom = r.code;
+    });
     saveCodex();
   }
+  loadCodex();
 
   const rooms = new Map();
   const saveTimers = new Map();
@@ -147,6 +237,7 @@ module.exports = function createSoup(ctx) {
               pid: cleanStr(u.pid, 40),
               name: cleanStr(u.name, 12) || '玩家',
               role: u.role === 'host' ? 'host' : 'player',
+              uid: cleanStr(u.uid, 40),
               lastSeen: Number(u.lastSeen) || 0,
               seat: i,
               hits: {},
@@ -216,7 +307,7 @@ module.exports = function createSoup(ctx) {
         fs.writeFileSync(roomPath(r.code), JSON.stringify({
           code: r.code,
           users: r.users.map((u) => ({
-            pid: u.pid, name: u.name, role: u.role, lastSeen: u.lastSeen, seat: u.seat,
+            pid: u.pid, name: u.name, role: u.role, uid: u.uid || '', lastSeen: u.lastSeen, seat: u.seat,
           })),
           phase: r.phase,
           puzzleId: r.puzzleId,
@@ -252,7 +343,7 @@ module.exports = function createSoup(ctx) {
     const p = puzzleOf(r);
     const over = r.phase === 'over';
     const showSolution = !!p && (isHost || over);
-    const cx = p ? codexEntry(p.id) : null;
+    const cx = p ? codexEntry(me && me.uid, p.id) : null;
     return {
       code: r.code,
       rev: r.rev,
@@ -344,22 +435,25 @@ module.exports = function createSoup(ctx) {
   /* ================= 接口 ================= */
   async function api(req, res, u, p) {
 
-    /* 题库列表：给主持人选题用，不含汤底；带图鉴通关状态 */
+    /* 题库列表：给主持人选题用，不含汤底；带当前账号的图鉴通关状态 */
     if (p === '/api/soup/puzzles') {
+      const owner = ownerOfReq(req);
       return json(res, {
         ok: true,
+        scope: owner.scope,
         puzzles: CONTENT.list().map((x) => {
-          const c = codexEntry(x.id);
+          const c = codexEntry(owner.uid, x.id);
           return Object.assign({}, x, { done: !!c, times: c ? Number(c.times) || 0 : 0 });
         }),
       });
     }
 
-    /* 汤品图鉴：全局记录，打过的汤默认不再重复出 */
+    /* 汤品图鉴：只读当前账号的记录；all 里也能看到尚未通关的题 */
     if (p === '/api/soup/codex') {
+      const owner = ownerOfReq(req);
       const all = CONTENT.list();
-      const items = all.filter((x) => codexEntry(x.id)).map((x) => {
-        const c = codexEntry(x.id);
+      const items = all.filter((x) => codexEntry(owner.uid, x.id)).map((x) => {
+        const c = codexEntry(owner.uid, x.id);
         return {
           id: x.id,
           title: x.title,
@@ -372,7 +466,31 @@ module.exports = function createSoup(ctx) {
           lastRoom: c.lastRoom || '',
         };
       }).sort((a, b) => (b.lastAt || 0) - (a.lastAt || 0));
-      return json(res, { ok: true, total: all.length, done: items.length, items });
+      const list = all.map((x) => {
+        const c = codexEntry(owner.uid, x.id);
+        return {
+          id: x.id,
+          title: x.title,
+          difficulty: x.difficulty,
+          difficultyLabel: x.difficultyLabel,
+          done: !!c,
+          times: c ? Number(c.times) || 0 : 0,
+          lastResult: c ? (c.lastResult || '') : '',
+          lastAt: c ? Number(c.lastAt) || 0 : 0,
+        };
+      }).sort((a, b) => {
+        if (a.done !== b.done) return a.done ? -1 : 1;
+        return (b.lastAt || 0) - (a.lastAt || 0);
+      });
+      return json(res, {
+        ok: true,
+        total: all.length,
+        done: items.length,
+        scope: owner.scope,
+        name: owner.name,
+        items,
+        all: list,
+      });
     }
 
     /* 房间一览：给「小鱼」陪玩适配器找房用，也供加入页展示。
@@ -451,6 +569,7 @@ module.exports = function createSoup(ctx) {
 
       const r = loadRoom(code);
       const now = Date.now();
+      const owner = ownerOfReq(req);
       const want = b.role === 'host' ? 'host' : (b.role === 'player' ? 'player' : 'auto');
       const fishChoice = FISH_MODES.includes(b.fish) ? b.fish : '';
       const STALE_MS = 15 * 60 * 1000;
@@ -462,6 +581,7 @@ module.exports = function createSoup(ctx) {
 
       if (me) {
         me.name = cleanStr(b.name, 12) || me.name;
+        me.uid = owner.uid;
         me.lastSeen = now;
         if (want === 'host' && me.role !== 'host') {
           const h = hostOf(r);
@@ -503,6 +623,7 @@ module.exports = function createSoup(ctx) {
           pid,
           name: cleanStr(b.name, 12) || '玩家',
           role,
+          uid: owner.uid,
           lastSeen: now,
           seat: r.users.length,
           hits: {},
