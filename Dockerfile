@@ -13,7 +13,7 @@ COPY package.json ./
 RUN npm install --omit=dev --no-audit --no-fund || true
 
 # 站点文件
-COPY server.js yu.js lx.js engine.js content.js ./
+COPY server.js yu.js lx.js engine.js content.js auth.js soup.js soup-content.js survivor.js survivor_coop.js ./
 COPY public ./public
 COPY scripts ./scripts
 

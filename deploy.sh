@@ -64,7 +64,7 @@ fi
 
 # ---------- 4. 语法自检 ----------
 info "语法自检…"
-for f in server.js yu.js lx.js engine.js content.js; do
+for f in server.js yu.js lx.js engine.js content.js auth.js soup.js soup-content.js survivor.js survivor_coop.js; do
   node --check "$f" || die "$f 语法有误，请检查是否被修改"
 done
 ok "全部服务端文件语法通过"
