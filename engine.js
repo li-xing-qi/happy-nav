@@ -1881,8 +1881,10 @@ class Room {
         /* 状态栏：队友在干嘛（45 秒有效，过期给空串，页面退回「在线」） */
         act: actLabelOf(other),
         drawCount: other.draw.length, discardCount: other.discard.length, deckCount: other.masterDeck.length,
-        setups: other.setupCards.map(s => ({ name: s.name })),
-        talents: other.talents.map(t => ({ name: TALENTS[t] ? TALENTS[t].name : t })),
+        /* 队友天赋 / 整备也带说明：联机版点开面板才能看到「他到底在打什么体系」 */
+        setups: other.setupCards.map(s => ({ id: s.id, name: s.name, desc: s.desc || '' })),
+        entries: other.entries.map(x => ({ id: x.id, name: x.name })),
+        talents: other.talents.map(t => ({ id: t, name: TALENTS[t] ? TALENTS[t].name : t, desc: TALENTS[t] ? TALENTS[t].desc : '' })),
         setupStage: other.setupStage, rewardDone: other.rewardDone, shopDone: other.shopDone,
         // 整备进度：让队友能看见「他到底卡在哪一步」，而不是干等
         setupProgress: other.setupStage === 'deck' ? (other.deckPicks || []).length : 0,

@@ -138,6 +138,40 @@ function shopBlock(s) {
   return lines.join('\n');
 }
 
+/* 自己身上的永久/半永久状态：天赋、整备、登场、蛊术。
+ * 以前决策 prompt 里完全没有这些，模型只能看见手牌和血量，
+ * 所以它不知道自己在打什么体系，看起来就很「蠢」。 */
+function ownBlock(s) {
+  const me = s.me || {};
+  const out = [];
+  if ((me.talents || []).length) out.push('我的天赋：' + me.talents.map((t) => `${t.name}（${t.desc || ''}）`).join('；'));
+  if ((me.setups || []).length) out.push('我的整备：' + me.setups.map((t) => `${t.name}（${t.desc || '每回合开始触发'}）`).join('；'));
+  if ((me.entries || []).length) out.push('已登记登场：' + me.entries.map((x) => x.name).join('、'));
+  if (me.gu) out.push(`我的蛊术：${me.gu}${me.guCap ? `/${me.guCap}` : ''}`);
+  return out.join('\n');
+}
+
+/* 敌人的机制 / 减伤 / 蓄力 / 应对提示。以前只给了血量与意图。 */
+function enemyBlock(s) {
+  const e = s.enemy || {};
+  const out = [];
+  if (e.armor) out.push(`它有固定减伤 ${e.armor}：小伤害牌会被削得很惨`);
+  if ((e.mech || []).length) out.push('它的机制：' + e.mech.map((m) => `${m[0]}（${m[1]}）`).join('；'));
+  if (e.charge) out.push(`它在蓄力：${e.charge.label}，还剩 ${e.charge.left} 回合，届时 ${e.charge.dmg} 点伤害`);
+  if (e.tip) out.push('应对思路：' + e.tip);
+  return out.join('\n');
+}
+
+/* 只有自己座位号的日志：让模型知道「这回合我已经打过什么」 */
+function ownRecent(s, n = 8) {
+  const mine = s.me && s.me.seat;
+  return (s.log || [])
+    .filter((x) => x && x.t && x.who === mine)
+    .slice(-n)
+    .map((x) => '- ' + x.t)
+    .join('\n');
+}
+
 /* 给聊天路径用的「当前战况」：让对话里能真正讨论局面 */
 function situationBlock(s) {
   if (!s || !s.me) return '';
@@ -147,13 +181,17 @@ function situationBlock(s) {
   if (s.phase === 'combat') {
     bits.push(`【当前战况】第 ${s.floor}/${s.maxFloor} 层，第 ${s.turnNo} 回合`);
     bits.push(`我：HP ${me.hp}/${me.maxHp}，格挡 ${me.block ?? 0}，能量 ${me.energy ?? 0}/${me.maxEnergy ?? 0}`);
+    const own = ownBlock(s);
+    if (own) bits.push(own);
     if (e.name) {
       const inc = e.intent ? `${e.intent.label || e.intent.type || '攻击'} ${e.intent.dmg ?? ''}` : '未知';
       bits.push(`敌人：${e.name} HP ${e.hp}/${e.maxHp}，护甲 ${e.block ?? 0}，意图 ${inc}`);
+      const eb = enemyBlock(s);
+      if (eb) bits.push(eb);
     }
     const hand = (me.hand || []).filter((c) => c.ok);
     if (hand.length) {
-      bits.push(`我的手牌：${hand.map((c) => `${c.name}(${c.cost}费,${(c.desc || '').slice(0, 22)})`).join(' / ')}`);
+      bits.push(`我的手牌：${hand.map((c) => `${c.name}(${c.cost}费,${(c.desc || '').slice(0, 30)})`).join(' / ')}`);
     }
   } else if (s.phase === 'shop') {
     bits.push(`【当前在第 ${s.floor} 层商店】`);
@@ -167,49 +205,122 @@ function situationBlock(s) {
   return bits.join('\n');
 }
 
-/* ---------- 规则：整备 / 奖励 / 商店 ---------- */
-function setupAction(s) {
-  const me = s.me || {};
-  if (me.setupStage === 'talent') {
-    const tp = me.talentPicks || [];
-    if (!tp.length) return null;
-    return { t: 'talent', tid: tp[0].id };
+/* 开局 / 商店 / 战利品的计划缓存：避免每 0.7 秒重复问一次模型 */
+let talentPlan = '';
+let deckPlan = [];
+
+/* ---------- 通用：让模型从编号选项里挑一个（只解析第一段 JSON） ---------- */
+async function pickOne(sys, user, maxTokens = 100) {
+  try {
+    const raw = await llm([{ role: 'system', content: sys }, { role: 'user', content: user }], { maxTokens, temperature: 0.35 });
+    const m = raw.match(/\{[\s\S]*?\}/);
+    if (!m) { log('没解析到 JSON:', raw.slice(0, 60)); return null; }
+    return JSON.parse(m[0]);
+  } catch (err) {
+    log('LLM 选择失败:', err.message);
+    return null;
   }
-  if (me.setupStage === 'deck') {
-    const need = me.pickNeed || 0;
-    const picks = me.deckPicks || [];
-    if (picks.length < need) {
-      const left = (me.deckCands || []).filter((c) => !picks.includes(c.id));
-      if (!left.length) return null;
-      left.sort((a, b) => a.cost - b.cost);
-      return { t: 'deckToggle', id: left[0].id };
-    }
-    return { t: 'deckConfirm' };
-  }
-  return null;
 }
 
-function rewardAction(s) {
+/* ---------- 开局：选天赋（以前是「永远选第一个」） ---------- */
+async function talentAction(s) {
+  const me = s.me || {};
+  const tp = me.talentPicks || [];
+  if (!tp.length) return null;
+  if (talentPlan && tp.some((t) => t.id === talentPlan)) return { t: 'talent', tid: talentPlan };
+  const numbered = tp.map((t, i) => `${i + 1}. ${t.name}（${t.catName || '天赋'}）：${t.desc || ''}`).join('\n');
+  const sys = [
+    persona(),
+    '---',
+    '开局选一个永久天赋，它决定这一局的体系。优先选能和老板互补、或马上就能形成战力的；不要选需要特定牌但现在没有的。',
+    '只回一行 JSON：{"talent":编号}',
+    adapterPrompt({ game: 'card', sessionId: ROOM, room: ROOM, channel: 'game' }),
+  ].join('\n');
+  const r = await pickOne(sys, `第 ${s.floor} 层开局。候选天赋：\n${numbered}\n选哪个？只回 JSON。`, 100);
+  const idx = r && Number(r.talent);
+  talentPlan = (idx >= 1 && idx <= tp.length) ? tp[idx - 1].id : tp[0].id;
+  return { t: 'talent', tid: talentPlan };
+}
+
+/* ---------- 开局：挑 4 张牌（以前是按费用从低到高盲选） ---------- */
+async function deckAction(s) {
+  const me = s.me || {};
+  const need = me.pickNeed || 4;
+  const picks = me.deckPicks || [];
+  if (picks.length >= need) return { t: 'deckConfirm' };
+  if (!deckPlan.length) {
+    const left = (me.deckCands || []).filter((c) => !picks.includes(c.id));
+    if (!left.length) return null;
+    const numbered = left.map((c, i) => `${i + 1}. 【${c.name}】${c.cost}费 ${c.cat || ''}：${c.desc || ''}`).join('\n');
+    const sys = [
+      persona(),
+      '---',
+      `你和老板各自组 4 张牌。你已选天赋：${(me.talents || []).map((t) => t.name).join('、') || '（还没）'}。`,
+      '优先补齐能和天赋联动的牌，同时至少留 1 张防御/回血；不要 4 张同费导致卡手。',
+      '只回一行 JSON：{"deck":[编号,编号,编号,编号]}',
+      adapterPrompt({ game: 'card', sessionId: ROOM, room: ROOM, channel: 'game' }),
+    ].join('\n');
+    const r = await pickOne(sys, `第 ${s.floor} 层开局。候选牌：\n${numbered}\n挑 4 张？只回 JSON。`, 110);
+    const arr = (r && Array.isArray(r.deck)) ? r.deck : [];
+    deckPlan = arr.map((n) => left[Number(n) - 1]).filter(Boolean).map((c) => c.id).slice(0, need);
+    if (deckPlan.length < need) {
+      const rest = left.filter((c) => !deckPlan.includes(c.id)).sort((a, b) => a.cost - b.cost)
+        .slice(0, need - deckPlan.length).map((c) => c.id);
+      deckPlan = deckPlan.concat(rest);
+    }
+  }
+  const next = deckPlan.find((id) => !picks.includes(id));
+  return next ? { t: 'deckToggle', id: next } : { t: 'deckConfirm' };
+}
+
+/* ---------- 战利品（以前是永远选第一个） ---------- */
+async function rewardAction(s) {
   const me = s.me || {};
   if (me.rewardDone) return null;
   const picks = me.rewardPicks || [];
   if (!picks.length) return null;
+  const numbered = picks.map((c, i) => `${i + 1}. 【${c.name}】${c.cost}费 ${c.cat || ''}：${c.desc || ''}`).join('\n');
+  const sys = [
+    persona(),
+    '---',
+    '选 1 张战利品加入牌组，或者拿 30 金币。优先补体系 / 防御；两张都不想要就拿钱。',
+    '只回一行 JSON：{"reward":编号} 或 {"gold":true}',
+    adapterPrompt({ game: 'card', sessionId: ROOM, room: ROOM, channel: 'game' }),
+  ].join('\n');
+  const own = ownBlock(s);
+  const r = await pickOne(sys, `第 ${s.floor} 层战利品：\n${numbered}${own ? '\n' + own : ''}\n选哪个？只回 JSON。`, 90);
+  if (r && r.gold) return { t: 'reward', gold: true };
+  const idx = r && Number(r.reward);
+  if (idx >= 1 && idx <= picks.length) return { t: 'reward', id: picks[idx - 1].id };
   return { t: 'reward', id: picks[0].id };
 }
 
-function shopAction(s) {
+/* ---------- 商店（以前是「买最便宜的天赋，再看便宜的牌」） ---------- */
+async function shopAction(s) {
   const me = s.me || {};
   if (!me.shop || me.shop.done) return null;
   const gold = me.gold || 0;
   const owned = new Set((me.talents || []).map((t) => t.id));
   const talents = (me.shop.talents || []).filter((t) => !owned.has(t.id) && t.price <= gold);
-  if (talents.length) {
-    talents.sort((a, b) => a.price - b.price);
-    return { t: 'buyTalent', tid: talents[0].id };
-  }
-  const cards = me.shop.cards || [];
-  const idx = cards.findIndex((c) => !c.sold && c.price <= gold - 30);
-  if (idx >= 0) return { t: 'buyCard', i: idx };
+  const cards = (me.shop.cards || []).map((c, i) => ({ ...c, i })).filter((c) => !c.sold && c.price <= gold - 30);
+  if (!talents.length && !cards.length) return { t: 'leave' };
+  const tl = talents.map((t, i) => `天赋${i + 1}. ${t.name}（${t.price}金）：${t.desc || ''}`).join('\n');
+  const cl = cards.map((c, i) => `卡牌${i + 1}. 【${c.name}】${c.price}金 ${c.cost}费：${c.desc || ''}`).join('\n');
+  const sys = [
+    persona(),
+    '---',
+    '商店里先保证留 30 金进下一层。优先买能补现有体系的天赋；没有体系时，买便宜好用的防御 / 伤害牌。',
+    '只回一行 JSON：{"buyTalent":编号} / {"buyCard":编号} / {"leave":true}',
+    adapterPrompt({ game: 'card', sessionId: ROOM, room: ROOM, channel: 'game' }),
+  ].join('\n');
+  const r = await pickOne(sys,
+    `第 ${s.floor} 层商店，金币 ${gold}。\n我的天赋：${(me.talents || []).map((t) => t.name).join('、') || '无'}\n`
+    + `${tl}${cl ? '\n' + cl : ''}\n买什么？只回 JSON。`, 110);
+  if (r && r.leave) return { t: 'leave' };
+  if (r && r.buyTalent != null) { const t = talents[Number(r.buyTalent) - 1]; if (t) return { t: 'buyTalent', tid: t.id }; }
+  if (r && r.buyCard != null) { const c = cards[Number(r.buyCard) - 1]; if (c) return { t: 'buyCard', i: c.i }; }
+  if (talents.length) return { t: 'buyTalent', tid: talents[0].id };
+  if (cards.length) return { t: 'buyCard', i: cards[0].i };
   return { t: 'leave' };
 }
 
@@ -246,55 +357,57 @@ async function decideCombat(s) {
   const me = s.me;
   const hand = me.hand || [];
   const numbered = hand
-    .map((c, i) => `${i + 1}. 【${c.name}】费${c.cost}${c.ok ? '' : '（现在用不了）'}：${(c.desc || '').slice(0, 60)}`)
+    .map((c, i) => {
+      const tags = [];
+      if (!c.ok) tags.push('现在用不了');
+      if (c.temp) tags.push('转瞬');
+      if (c.cond) tags.push(c.cond);
+      return `${i + 1}. 【${c.name}】${c.cost}费${tags.length ? `（${tags.join('·')}）` : ''}：${(c.desc || '').slice(0, 120)}`;
+    })
     .join('\n');
   const e = s.enemy || {};
-  const inc = e.intent ? `${e.intent.label || e.intent.type || '攻击'} ${e.intent.dmg ?? ''}` : '未知';
+  const typeCn = { attack: '攻击', defend: '防御', buff: '强化', debuff: '削弱', charge: '蓄力' }[e.intent && e.intent.type] || (e.intent && e.intent.type) || '攻击';
+  const inc = e.intent
+    ? `${e.intent.label || typeCn} ${e.intent.dmg ?? e.intent.val ?? 0}${e.intent.times ? ` ×${e.intent.times}` : ''}（含力量 ${e.strength || 0}）`
+    : '未知';
 
   const sys = [
     persona(),
     '---',
-    '你正在和老板打双人合作卡牌（15 层爬塔）。你只负责自己这一半。',
-    '只输出一行 JSON，不要解释、不要代码块。格式二选一：',
-    '{"pick":3}    ← 出第 3 张牌（只能从下面编号里选）',
-    '{"end":true}  ← 结束本回合',
-    '策略：按 MEMORY.md 里的打法（经济/体系优先）；快死了就叠格挡，敌人要打就留防御。',
+    '你在和老板双人合作爬塔（共 15 层）。你只操作自己这一半，不替老板做决定。',
+    '【出牌规则】',
+    '1. 只能从下面编号里选一张没标「现在用不了」的牌；一张都打不了就结束回合。',
+    '2. 先算斩杀：这张牌的伤害 ≥ 敌人剩余生命，优先斩杀。',
+    '3. 再算挨打：敌人意图伤害减去你当前格挡后 ≥ 你的生命，优先格挡/减伤/回血。',
+    '4. 有整备、登场、蛊术、天赋联动时先铺垫，再打收益牌；本回合能量尽量用完。',
+    '5. 敌人有固定减伤时别浪费小伤害牌；已经生效的铺垫不要重复打。',
+    '【输出】只回一行 JSON，不要解释、不要代码块：{"pick":编号} 或 {"end":true}。',
     // 适配器每步重读：老板说「先打格挡牌」要立刻生效，说「这条不算了」要立刻消失。
     adapterPrompt({ game: 'card', sessionId: ROOM, room: ROOM, channel: 'game' }),
   ].join('\n');
 
   const user = [
-    playBlock(),
-    // 把老板在队友频道说的「战术意图」带进来。
-    // 只捞战术句，不带寒暄——否则聊天内容会污染 JSON 输出（温度 0.3，只要决策）
+    `第 ${s.floor}/${s.maxFloor} 层 · 第 ${s.turnNo} 回合`,
+    `我：HP ${me.hp}/${me.maxHp}，格挡 ${me.block}，能量 ${me.energy}/${me.maxEnergy}，力量 ${me.strength || 0}${me.poison ? `，中毒 ${me.poison}` : ''}`,
+    ownBlock(s),
+    `敌人：${e.name} HP ${e.hp}/${e.maxHp}，格挡 ${e.block || 0}，力量 ${e.strength || 0}，意图 ${inc}`,
+    enemyBlock(s),
+    ownRecent(s) ? `【我最近的动作】\n${ownRecent(s)}` : '',
+    // 把老板在队友频道说的「战术意图」带进来。只捞战术句，不带寒暄。
     tacticBlock(),
-    `第 ${s.floor}/${s.maxFloor} 层，回合 ${s.turnNo}`,
-    `我：HP ${me.hp}/${me.maxHp}，格挡 ${me.block}，能量 ${me.energy}/${me.maxEnergy}`,
-    `敌人：${e.name} HP ${e.hp}/${e.maxHp} 格挡 ${e.block}，意图 ${inc}`,
-    `手牌：\n${numbered || '（空）'}`,
+    `【手牌】\n${numbered || '（空）'}`,
     '出哪张？只回 JSON。',
   ].filter(Boolean).join('\n');
 
-  let raw = '';
-  try {
-    raw = await llm([{ role: 'system', content: sys }, { role: 'user', content: user }], { maxTokens: 60, temperature: 0.3 });
-  } catch (err) {
-    log('LLM 失败，走规则:', err.message);
-    return ruleCombat(s);
-  }
-  const m = raw.match(/\{[\s\S]*?\}/);
-  if (!m) {
-    log('没解析到 JSON:', raw.slice(0, 60));
-    return ruleCombat(s);
-  }
-  let a;
-  try { a = JSON.parse(m[0]); } catch { return ruleCombat(s); }
+  const a = await pickOne(sys, user, 140);
+  if (!a) { log('没拿到可解析的决策，走规则兜底'); return ruleCombat(s); }
 
   if (a.end) return { t: 'end' };
   if (a.pick != null) {
     const card = hand[Number(a.pick) - 1];
-    if (card) return { t: 'play', uid: card.uid };
-    log(`编号越界: ${a.pick}（手牌 ${hand.length} 张）`);
+    if (card && card.ok) return { t: 'play', uid: card.uid };
+    if (card) log(`模型选了当前打不了的牌: ${a.pick}，走规则兜底`);
+    else log(`编号越界: ${a.pick}（手牌 ${hand.length} 张）`);
     return ruleCombat(s);
   }
   log('不认识的字段:', JSON.stringify(a).slice(0, 60));
@@ -305,7 +418,16 @@ async function decideCombat(s) {
 async function decide(s) {
   const me = s.me;
   if (!me || me.dead) return null;
-  if (s.phase === 'setup') return setupAction(s);
+  if (s.phase === 'setup') {
+    /* 新一局的开局阶段（还没拿到任何天赋）→ 清掉上一局的计划 */
+    if (me.setupStage === 'talent' && !(me.talents || []).length) {
+      talentPlan = '';
+      deckPlan = [];
+    }
+    if (me.setupStage === 'talent') return talentAction(s);
+    if (me.setupStage === 'deck') return deckAction(s);
+    return null;
+  }
   if (s.phase === 'reward') return rewardAction(s);
   if (s.phase === 'shop') return shopAction(s);
   if (s.phase !== 'combat') return null;
@@ -385,6 +507,36 @@ async function maybeChat(s) {
   }
 }
 
+/* ---------- 局终：把这一局写进记忆（以前完全没做，打完就忘） ---------- */
+let lastPhase = '';
+
+function resultSummary(s) {
+  const me = s.me || {};
+  const ally = s.ally || {};
+  const win = s.over === 'win';
+  const parts = [];
+  parts.push(`万象牌这局${win ? '通关了' : '结束了'}：${win ? `${s.maxFloor} 层全清` : `倒在第 ${s.floor} 层`}。`);
+  parts.push(`我剩 ${me.hp}/${me.maxHp} 血、${me.gold || 0} 金币；老板剩 ${ally.hp ?? '-'}/${ally.maxHp ?? '-'} 血。`);
+  if ((me.talents || []).length) parts.push(`我的天赋：${me.talents.map((t) => t.name).join('、')}。`);
+  if ((me.setups || []).length) parts.push(`最后在场上的整备：${me.setups.map((x) => x.name).join('、')}。`);
+  if (s.enemy) parts.push(`最后一战对手：${s.enemy.name}。`);
+  return parts.join('');
+}
+
+async function handleGameOver(s) {
+  const summary = resultSummary(s);
+  log('对局结果:', summary);
+  /* 写流水账：夜间摘要 / 聊天室的 recent 都读这份，局后别处才能讨论具体细节 */
+  logChat('assistant', NAME, summary);
+  /* 归档 L1 会话 + 追加 L2 局终摘要。之前 card 场景没调用它，
+     所以记忆文件里从来没有「这一局」；gomoku / survivor 都调了。 */
+  const r = endMemorySession(ROOM, summary);
+  log('局终记忆归档:', JSON.stringify(r));
+  talentPlan = '';
+  deckPlan = [];
+  try { await act({ t: 'say', text: s.over === 'win' ? '这局通了，跟你打真舒服。' : '这局倒在这儿了，下次再来。' }); } catch {}
+}
+
 /* ---------- 主循环 ---------- */
 let lastKey = '';
 let failStreak = 0;
@@ -402,6 +554,20 @@ async function tick() {
     return;
   }
   if (!s || s.error) return;
+  const wasEnd = lastPhase === 'end';
+  /* 重开一局：房间聊天从 id=1 重来。旧水位不清掉的话，她会一直忽略新消息 */
+  if (wasEnd && s.phase !== 'end') {
+    lastChatId = 0;
+    lastReplyAt = 0;
+    roomTurns.length = 0;
+  }
+  lastPhase = s.phase;
+
+  if (s.phase === 'end') {
+    if (!wasEnd) await handleGameOver(s);   // 只在刚进入结算时归档一次
+    await maybeChat(s);                     // 局后仍能在房间里回话（记忆已归档）
+    return;
+  }
   if (s.phase === 'combat') trackCombat(s);
 
   await maybeChat(s);
@@ -440,6 +606,9 @@ async function tick() {
   } else {
     failStreak = 0;
     noteAction(a, s);
+    /* L1 局内记忆：整备/出牌/商店都记一条，局终提炼时才有料 */
+    noteStep(ROOM, 'card', { t: a.t, floor: s.floor, turn: s.turnNo, uid: a.uid, id: a.id, tid: a.tid },
+      { game: 'card', room: ROOM, channel: 'game' });
     log('动作', JSON.stringify(a), 'ok');
     /* 状态栏：出牌 / 结束回合这类战斗动作才报，整备和商店不报（那不是「打牌」） */
     if (a && a.t === 'play') presence.act('出牌中');
@@ -447,7 +616,7 @@ async function tick() {
 }
 
 async function start() {
-  log(`启动 LLM 队友 v4：房间=${ROOM} 昵称=${NAME} 模型=${MODEL} 人格=${persona().length}字`);
+  log(`启动 LLM 队友 v5.1：房间=${ROOM} 昵称=${NAME} 模型=${MODEL} 人格=${persona().length}字`);
   for (;;) {
     try { await tick(); } catch (e) { log('异常:', e?.message); }
     await new Promise((r) => setTimeout(r, TICK));
