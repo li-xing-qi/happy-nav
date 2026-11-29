@@ -7,7 +7,7 @@
      /lingxi    心有灵犀（同屏双人默契游戏）
      /gomoku    五子棋
      /api/lx/*  心有灵犀联机房间（同屏模式仍走页面本地逻辑，不经过这里）
-   零依赖：只用 Node 自带模块（http/fs/path/crypto），2核2G 的小机器也能跑
+   零依赖：只用 Node 自带模块（http/fs/path/crypto），普通小机器也能跑
    启动：node server.js      访问：http://你的IP:3000
    ============================================================ */
 
@@ -128,8 +128,25 @@ for (const d of [DATA, UPLOADS, CHATDIR, GODIR]) {
 /* 「与鱼」：独立房间与附件区，不改动原聊天室 */
 const YU = require('./yu.js')({ DATA, MAX_UPLOAD, json, send, readBody, readRaw, normCode, yuHook: AI_HOOK.onYuMessage });
 
-/* 「心有灵犀」联机：独立房间服务；同屏玩法完全不走这里 */
-const LX = require('./lx.js')({ DATA, json, readBody, normCode });
+/* 「心有灵犀」联机：独立房间服务；同屏玩法完全不走这里。
+ * 手机端人机模式：AI 由 ai-hook 生成词，这里只把回调注入进去。 */
+const LX = require('./lx.js')({
+  DATA, json, readBody, normCode,
+  aiFill: (info) => AI_HOOK.lxWord(info),
+});
+
+/* 「海龟汤」：主持人 + 参与者；AI 主持人由 ai-hook 提供判定 */
+const SOUP = require('./soup.js')({
+  DATA, json, readBody, normCode,
+  ai: { ask: (info) => AI_HOOK.soupAnswer(info) },
+});
+
+/* 「并肩割草」：游戏本体在 public/survivor/，这两个模块是适配层与联机房间 */
+const SURVIVOR = require('./survivor.js')({
+  DATA, json, readBody,
+  ai: { intent: (info) => AI_HOOK.survivorIntent(info) },
+});
+const SURVIVOR_ROOM = require('./survivor_coop.js')({ DATA, json, readBody });
 
 /* ================= 图鉴只读快照 ================= */
 let CODEX = null;
@@ -271,16 +288,16 @@ if (!process.env.QQ_WORKSPACE_ROOT) process.env.QQ_WORKSPACE_ROOT = WORKSPACE;
    返回档位词 + 心情 + 「今天的账」，**不露分数**（分数只留在文件里）。
 
    为什么不 require agent-bot 的 lib/mood.js：
-     站点和 agent-bot 是分开部署的（现网 /root/qq-workspace 与 /root/agent-bot 各一份），
+     站点和 agent-bot 是分开部署的（现网 /opt/happynav/workspace 与 /opt/happynav/agent-bot 各一份），
      目录结构不稳定。站点进程去 require 那边，等于把两个部署绑死 ——
      那边一改目录就白屏。所以这里纯读文件 + 自己算，读不到就 {ok:false}，绝不 500。
 
-   路径优先级：MOOD_FILE 环境变量 → /root/qq-workspace/data/mood.json → 仓库 workspace/data/mood.json
+   路径优先级：MOOD_FILE 环境变量 → /opt/happynav/workspace/data/mood.json → 仓库 workspace/data/mood.json
    （和 mood.js 的 guessWorkspace()、yu.js 的 MOOD_FILE 保持同一套习惯）
    ============================================================ */
 const MOOD_JSON = (() => {
   if (process.env.MOOD_FILE) return process.env.MOOD_FILE;
-  const split = '/root/qq-workspace/data/mood.json';   // 分离部署的约定位置
+  const split = '/opt/happynav/workspace/data/mood.json';   // 分离部署的约定位置
   try { if (fs.statSync(split).isFile()) return split; } catch (e) {}
   return path.join(WORKSPACE, 'data', 'mood.json');
 })();
@@ -350,8 +367,8 @@ function moodSnapshot() {
    TTS 设置（与鱼页面里那个「设置」面板用的）
 
    为什么做在这里、不做在 dsh 后台：
-     dsh web 只监听 10.144.144.1（内网），手机上根本打不开；
-     与鱼页面才是老板平时真正在用的界面，填 key 就该在顺手的地方。
+     dsh web 只监听 127.0.0.1（内网），手机上根本打不开；
+     与鱼页面才是用户平时真正在用的界面，填 key 就该在顺手的地方。
 
    只碰 config.json 里跟「填 key / 选模型」有关的那几项，其余字段原样保留
    —— 那是 TTS 插件自己的配置（请求模板、阈值、试听参数…），我们没有理由重写。
@@ -366,7 +383,7 @@ function readTtsConfig() {
 }
 
 /* 两家合成通道：breeze（ElevenLabs 风格）/ openai（小米 MiMo 风格）。
- * 老板选的是 Breeze，所以缺省值就是 breeze；老配置里有人把 mimo 写成 apiStyle，
+ * 用户选的是 Breeze，所以缺省值就是 breeze；老配置里有人把 mimo 写成 apiStyle，
  * 读的时候一并认下来。 */
 const TTS_API_STYLES = ['breeze', 'openai'];
 function ttsApiStyleOf(t) {
@@ -458,17 +475,17 @@ function ttsSnapshot() {
 
 /* ---------- 音色列表：现拉（代理到 dsh-tts 插件） ----------
  *
- * 为什么要代理：插件只听 10.144.144.1:3080（内网地址），手机/浏览器连不上，
+ * 为什么要代理：插件只听 127.0.0.1:3080（内网地址），手机/浏览器连不上，
  * 页面只能找我们，我们再去问插件。
  *
- * 为什么要带 apiKey：老板可能刚把 key 打进输入框、还没点保存就点「刷新音色」，
+ * 为什么要带 apiKey：用户可能刚把 key 打进输入框、还没点保存就点「刷新音色」，
  * 那时 config.json 里还是空的。插件支持用 body 里的 apiKey 覆盖已存配置，
  * 所以这里把输入框里的值原样透传（空串 = 让插件用已存的）。
  */
-const TTS_PLUGIN_BASE = process.env.DSH_TTS_BASE || 'http://10.144.144.1:3080';
+const TTS_PLUGIN_BASE = process.env.DSH_TTS_BASE || 'http://127.0.0.1:3080';
 const TTS_VOICES_TIMEOUT_MS = 5000;   /* App 内不可达，快速失败，别让页面等 15 秒 */
 
-/* App 内嵌版：内网插件地址（10.144.144.1）在手机上必不通。
+/* App 内嵌版：内网插件地址（127.0.0.1）在手机上必不通。
    下面的 fetch 包在 try/catch 里，任何异常都返回 {ok:false, voices:[]}，
    /api/settings/tts/voices 永远不会抛 500。 */
 function pluginReachable() {
@@ -657,7 +674,7 @@ function sharedDigest(maxAgeMin = 180) {
     const out = [
       '【刚刚发生的事（实时状态，比 MEMORY.md 里的旧记录更新）】',
       ...bits,
-      '👉 老板问起这些，直接用上面的内容回答。不要说「没存下来」「没有记录」——就在这儿。',
+      '👉 用户问起这些，直接用上面的内容回答。不要说「没存下来」「没有记录」——就在这儿。',
     ].join('\n');
     _sharedCache = { v: out, at: now, mtime: mt };
     return out;
@@ -666,7 +683,7 @@ function sharedDigest(maxAgeMin = 180) {
   }
 }
 
-/* 老板最近说过的话（含游戏里） */
+/* 用户最近说过的话（含游戏里） */
 let _recentCache = { v: '', at: 0, mtime: 0 };
 function recentChatLines(n = 12, maxChars = 1000) {
   try {
@@ -725,7 +742,7 @@ function recentChatLines(n = 12, maxChars = 1000) {
       if (r.channel === 'game' && r.role === 'assistant') {
         return `【${where}${when ? `，${when}` : ''}】${String(r.text).slice(0, 140).replace(/\n/g, ' ')}`;
       }
-      const tag = where === '聊天室' ? '老板' : `老板（在${where}里${when ? `，${when}` : ''}）`;
+      const tag = where === '聊天室' ? '用户' : `用户（在${where}里${when ? `，${when}` : ''}）`;
       return `${tag}：${String(r.text).slice(0, 70).replace(/\n/g, ' ')}`;
     }).join('\n');
     _recentCache = { v: out, at: now, mtime: mt };
@@ -750,11 +767,11 @@ function fullSystemPrompt() {
   const parts = [];
   if (mem) parts.push(mem);
   if (sharedInfo) parts.push(sharedInfo);
-  if (said) parts.push('【老板最近说过的话（含游戏里，这是真的发生过）】\n' + said);
+  if (said) parts.push('【用户最近说过的话（含游戏里，这是真的发生过）】\n' + said);
   if (!parts.length) return SYSTEM_PROMPT;
   return parts.join('\n\n---\n\n')
     + '\n\n---\n\n（以上是你的完整人设与记忆，以及刚在别的频道发生的事。'
-    + '老板问起游戏里的事，用上面这些回答，不要说「没记录」。接下来是聊天室的对话。）';
+    + '用户问起游戏里的事，用上面这些回答，不要说「没记录」。接下来是聊天室的对话。）';
 }
 
 /* 往跨通道流水账里记一条（给夜间摘要用） */
@@ -764,7 +781,7 @@ function logChat(role, text, name) {
       ts: new Date().toISOString(),
       channel: 'web',
       uid: 'owner',
-      name: name || (role === 'assistant' ? '小鱼' : '老板'),
+      name: name || (role === 'assistant' ? '小鱼' : '用户'),
       role,
       text: String(text || '').slice(0, 2000),
     }) + '\n');
@@ -1140,6 +1157,13 @@ const server = http.createServer(safe(async (req, res) => {
   const u = new URL(req.url, 'http://' + (req.headers.host || 'x'));
   const p = u.pathname.replace(/\/+$/, '') || '/';
 
+  /* 割草页里的相对路径（src/…、vendor/…、assets/…）会按 /survivor 这个「文件」
+   * 解析到站点根，必须先 301 补斜杠，否则所有资源都 404。 */
+  if (u.pathname === '/survivor') {
+    res.writeHead(301, { Location: '/survivor/' });
+    return res.end();
+  }
+
   /* ---------- 页面 ---------- */
   if (p === '/' || p === '/index.html') return serveStatic(res, 'index.html');
   if (p === '/chat' || p === '/chat.html') return serveStatic(res, 'chat.html');
@@ -1147,6 +1171,8 @@ const server = http.createServer(safe(async (req, res) => {
   if (p === '/gomoku' || p === '/gomoku.html') return serveStatic(res, 'gomoku.html');
   if (p === '/yu' || p === '/yu.html') return serveStatic(res, 'yu.html');
   if (p === '/lingxi' || p === '/lingxi/index.html') return serveStatic(res, path.join('lingxi', 'index.html'));
+  if (p === '/soup' || p === '/soup/index.html') return serveStatic(res, path.join('soup', 'index.html'));
+  if (p === '/survivor' || p === '/survivor/index.html') return serveStatic(res, path.join('survivor', 'index.html'));
 
   /* ---------- 背景音乐：单独给长缓存 ----------
    * 全局默认是 no-store（页面要即时更新），但 mp3 一首 2MB，
@@ -1163,6 +1189,23 @@ const server = http.createServer(safe(async (req, res) => {
     });
   }
 
+  /* ---------- 「并肩割草」静态资源：/survivor/src/… 等 ----------
+   * 19MB 的图片和 3MB 的脚本，不能走 no-store；文件名带 ?v= 或按内容命名，
+   * 所以给一天缓存很安全。 */
+  if (p.startsWith('/survivor/')) {
+    const sdir = path.join(PUBLIC, 'survivor');
+    /* u.pathname 是百分号编码的；三张 Boss 贴图文件名带中文，必须解码 */
+    let rel;
+    try { rel = decodeURIComponent(p.slice(1)); } catch (e) { rel = p.slice(1); }
+    const full = path.join(PUBLIC, rel);
+    if (!full.startsWith(sdir)) return send(res, 403, 'forbidden', 'text/plain; charset=utf-8');
+    return fs.readFile(full, (err, data) => {
+      if (err) return send(res, 404, 'not found', 'text/plain; charset=utf-8');
+      send(res, 200, data, MIME[path.extname(full).toLowerCase()] || 'application/octet-stream',
+        { 'Cache-Control': 'public, max-age=86400' });
+    });
+  }
+
   /* ---------- 「与鱼」附件：图片 / 语音 inline，文件 attachment ---------- */
   if (p.startsWith('/yu-f/')) return YU.file(req, res, u, p);
 
@@ -1171,6 +1214,13 @@ const server = http.createServer(safe(async (req, res) => {
 
   /* ---------- 「心有灵犀」联机 API（patch2 新增） ---------- */
   if (p.startsWith('/api/lx/')) return LX.api(req, res, u, p);
+
+  /* ---------- 「海龟汤」API ---------- */
+  if (p.startsWith('/api/soup/')) return SOUP.api(req, res, u, p);
+
+  /* ---------- 「并肩割草」API：/room/* 要先于通用前缀 ---------- */
+  if (p.startsWith('/api/survivor/room/')) return SURVIVOR_ROOM.api(req, res, u, p);
+  if (p.startsWith('/api/survivor/')) return SURVIVOR.api(req, res, u, p);
 
   /* ---------- 她的状态（只读）：页面顶部那一行小字用 ----------
    * 只显示档位词 + 心情 + 今天的账，不返回分数。
@@ -1944,7 +1994,7 @@ const server = http.createServer(safe(async (req, res) => {
     let msgs = Array.isArray(b.messages) ? b.messages.slice(-MAX_HIST) : [];
     // ★ 外部系统依赖：完整人设+记忆，别改回固定 SYSTEM_PROMPT
     if (!msgs.length || msgs[0].role !== 'system') msgs = [{ role: 'system', content: fullSystemPrompt() }, ...msgs];
-    // ★ 外部系统依赖：把老板这句话记进跨通道流水账
+    // ★ 外部系统依赖：把用户这句话记进跨通道流水账
     const lastUser = [...msgs].reverse().find((m) => m.role === 'user');
     if (lastUser && lastUser.content) {
       logChat('user', lastUser.content);
@@ -2001,7 +2051,7 @@ const server = http.createServer(safe(async (req, res) => {
     fs.readFile(full, (err, data) => {
       if (err) return send(res, 404, 'not found', 'text/plain; charset=utf-8');
       const ext = (name.split('.').pop() || '').toLowerCase();
-      const mime = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' }[ext] || 'application/octet-stream';
+      const mime = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml' }[ext] || 'application/octet-stream';
       res.writeHead(200, { 'Content-Type': mime, 'Cache-Control': 'public, max-age=86400' });
       res.end(data);
     });
@@ -2017,7 +2067,7 @@ const server = http.createServer(safe(async (req, res) => {
 /* [EXTERNAL-DEP · PATCH 4/8] 外部系统依赖，勿删改
    第 4 个参数 onAnswer + 累积变量：流「正常结束」时把整段回答回调出去，
    供 PATCH 3/8 写入跨通道流水账。出错 / 客户端断开一律不记（见下方 finish 调用点）。
-   删掉后果：流水账只有老板的提问，没有小鱼的回答，夜间摘要残缺。 */
+   删掉后果：流水账只有用户的提问，没有小鱼的回答，夜间摘要残缺。 */
 function proxyStream(req, res, messages, onAnswer) {
   // ★ 外部系统依赖：同一个回答只回调一次；sse('error') 分支不要调用 finish()
   let answer = '';
@@ -2118,6 +2168,19 @@ AI_HOOK.install({
     return pushMsg(room, { type: 'text', text: String(text).slice(0, 1000), name: '小鱼', seat: -1, pid: 'ai-fish' });
   },
   sendYu: (code, text) => YU.yuBotSend(code, String(text).slice(0, 2000)),
+  /* AI 工具发图：room 通道直接 pushMsg；yu 通道走 yu.js 的附加导出，
+   * 没有导出时返回 null，ai-hook 会自己降级成「文字 + 链接」，不会崩。 */
+  sendRoomPic: (code, url, type) => {
+    try {
+      const room = loadChat(normCode(code));
+      const t = type === 'sticker' ? 'sticker' : 'img';
+      return pushMsg(room, { type: t, url: String(url), name: '小鱼', seat: -1, pid: 'ai-fish', sticker: t === 'sticker' });
+    } catch (e) { console.error('[ai hook pic]', e.message); return null; }
+  },
+  sendYuPic: (code, url, type) => {
+    if (typeof YU.yuBotSendPic !== 'function') return null;
+    return YU.yuBotSendPic(code, String(url), type);
+  },
 });
 
 server.listen(PORT, HOST, () => {

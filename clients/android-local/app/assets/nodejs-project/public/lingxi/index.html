@@ -489,7 +489,7 @@ html[data-lx="paper"] #fx{opacity:.72;}
   justify-content:center;padding:16px;overflow-y:auto;-webkit-overflow-scrolling:touch;
   background:rgba(4,8,16,.72);backdrop-filter:blur(6px);}
 #lxJoin[hidden]{display:none!important;}
-.lxj-sheet{width:min(400px,100%);margin:auto;border-radius:18px;padding:18px;
+.lxj-sheet{width:min(400px,100%);box-sizing:border-box;margin:auto;border-radius:18px;padding:18px;
   border:1px solid rgba(255,255,255,.14);color:var(--txt);
   background:linear-gradient(180deg,#182238,#0e1526);
   box-shadow:0 30px 80px rgba(0,0,0,.6);animation:pop .26s ease both;}
@@ -1353,7 +1353,7 @@ html[data-lx="paper"] .lxo-msg{color:#eef2ff;}
   var navBtn = document.createElement('button');
   navBtn.type = 'button'; navBtn.id = 'lxNavBtn';
   navBtn.className = 'hx-theme lxo-nav-btn';
-  navBtn.textContent = '🌐 联机';
+  navBtn.textContent = '🐟 小鱼';
   var themeBtn = $('#hxThemeBtn');
   if (themeBtn) nav.insertBefore(navBtn, themeBtn); else nav.appendChild(navBtn);
 
@@ -1383,15 +1383,13 @@ html[data-lx="paper"] .lxo-msg{color:#eef2ff;}
   var join = document.createElement('div');
   join.id = 'lxJoin'; join.hidden = true;
   join.innerHTML =
-    '<div class="lxj-sheet" role="dialog" aria-modal="true" aria-label="心有灵犀联机">' +
-      '<h2>🌐 异地联机</h2>' +
-      '<p class="sub">默认还是同屏双人；联机是额外模式。两个人各自打开同一个房间号，就能远程一起写词。玩法与同屏完全一样：两边都提交后才同时揭晓。</p>' +
-      '<div class="lxj-field"><label>房间号</label><input id="lxjRoom" maxlength="12" placeholder="例如 0000" autocomplete="off"></div>' +
-      '<div class="lxj-field"><label>昵称</label><input id="lxjName" maxlength="12" placeholder="小鱼" autocomplete="off"></div>' +
-      '<div class="lxj-tip">💡 把 <b>/lingxi?room=房间号</b> 发给对方，点开会自动填好房间号。房间最多 2 人；刷新页面会自动回到当前房间。同屏模式随时可以返回。</div>' +
+    '<div class="lxj-sheet" role="dialog" aria-modal="true" aria-label="心有灵犀人机">' +
+      '<h2>🐟 和 小鱼 心有灵犀</h2>' +
+      '<p class="sub">你和小鱼各写一个词，两边都提交后同时揭晓；写得一样就算对上了。她会看你写的词，再想一个。</p>' +
+      '<div class="lxj-tip">💡 手机端不用房间号，点「开始」就和小鱼坐对面。想玩原来的双人同屏，点页面上的「← 返回同屏」。</div>' +
       '<p class="lxj-err" id="lxjErr"></p>' +
       '<div class="lxj-row"><button class="btn ghost" id="lxjCancel" type="button">取消</button>' +
-        '<button class="btn primary" id="lxjGo" type="button">进入房间</button></div>' +
+        '<button class="btn primary" id="lxjGo" type="button">开始</button></div>' +
     '</div>';
   document.body.appendChild(join);
   function joinErr(s){ var e = $('#lxjErr'); if (e) e.textContent = s || ''; }
@@ -1413,13 +1411,11 @@ html[data-lx="paper"] .lxo-msg{color:#eef2ff;}
   ui.id = 'lxOnline'; ui.className = 'lxo'; ui.hidden = true;
   ui.innerHTML =
     '<div class="lxo-bar">' +
-      '<span class="lxo-mode">🌐 联机房间</span>' +
+      '<span class="lxo-mode">🐟 人机对战</span>' +
       '<span class="lxo-chip">房间 <b id="lxoCode"></b></span>' +
-      '<span class="lxo-chip" id="lxoPeerChip">等待对方…</span>' +
+      '<span class="lxo-chip" id="lxoPeerChip">小鱼正在入座…</span>' +
       '<span class="lxo-chip">默契 <b id="lxoScore">0</b></span>' +
       '<span class="lxo-spacer"></span>' +
-      '<button class="lxo-btn" id="lxoCopy" type="button">🔗 复制邀请</button>' +
-      '<button class="lxo-btn" id="lxoGoYu" type="button">💬 去与鱼聊</button>' +
       '<button class="lxo-btn" id="lxoExit" type="button">← 返回同屏</button>' +
     '</div>' +
     '<section class="history-wrap">' +
@@ -1434,11 +1430,9 @@ html[data-lx="paper"] .lxo-msg{color:#eef2ff;}
     '<section class="chat">' +
       '<div class="chat-head"><span>房间动态</span><span id="lxoRound"></span></div>' +
       '<div class="chat-list" id="lxoLog" aria-live="polite"></div>' +
-      '<div class="chat-form"><span class="lxo-tip" style="flex:1 1 160px">异地联机不含文字聊天，点「💬 去与鱼聊」用同一个房间号即可。</span>' +
-        '<button class="btn ghost" id="lxoGoYu2" type="button">💬 去与鱼</button></div>' +
     '</section>' +
-    '<footer class="foot">两人各写一个词 → 两边都提交后才同时揭晓 → 完全相同即本局成功。<br>' +
-      '按 <kbd>Enter</kbd> 提交 · 60 秒没心跳会显示对方离线，本轮的词会保留。</footer>';
+    '<footer class="foot">你和小鱼各写一个词 → 两边都提交后才同时揭晓 → 完全相同即本局成功。<br>' +
+      '按 <kbd>Enter</kbd> 提交 · 小鱼不会偷看你的词，但她会试着猜你想写什么。</footer>';
   nav.parentNode.insertBefore(ui, nav.nextSibling);
 
   /* 原作界面节点：联机时整体隐藏，返回时原样恢复（不重建、不重渲染） */
@@ -1459,8 +1453,8 @@ html[data-lx="paper"] .lxo-msg{color:#eef2ff;}
     ORIGINAL.forEach(function(el){ el.hidden = on; });
     ui.hidden = !on;
     navBtn.disabled = on;
-    navBtn.textContent = on ? '🌐 联机中' : '🌐 联机';
-    document.title = on ? ('心有灵犀 · 联机房间 ' + CODE + ' · 和鱼的开心导航 v5.001')
+    navBtn.textContent = on ? '🐟 人机中' : '🐟 小鱼';
+    document.title = on ? ('心有灵犀 · 和 小鱼 玩 · 和鱼的开心导航 v5.001')
       : '心有灵犀 · 和鱼的开心导航 v5.001';
   }
 
@@ -1519,8 +1513,15 @@ html[data-lx="paper"] .lxo-msg{color:#eef2ff;}
     $('#lxoCode', ui).textContent = st.code || CODE;
     $('#lxoScore', ui).textContent = st.score;
     var chip = $('#lxoPeerChip', ui);
-    if (!st.peer) { chip.className = 'lxo-chip'; chip.textContent = '等待对方进房'; }
-    else {
+    if (st.ai && st.ai.joined) {
+      var aiState = st.ai.thinking ? '正在想…'
+        : st.ai.submitted ? '已填词'
+        : st.phase === 'playing' ? '等你写' : '已就位';
+      chip.className = 'lxo-chip on';
+      chip.textContent = '🐟 小鱼（AI）· ' + aiState;
+    } else if (!st.peer) {
+      chip.className = 'lxo-chip'; chip.textContent = '小鱼正在入座…';
+    } else {
       chip.className = 'lxo-chip ' + (st.peer.online ? 'on' : 'off');
       chip.textContent = (st.peer.online ? '● ' : '○ ') + st.peer.name + (st.peer.online ? ' 在线' : ' 离线');
     }
@@ -1553,7 +1554,7 @@ html[data-lx="paper"] .lxo-msg{color:#eef2ff;}
       var wi = $('#lxoWord' + i, ui);
       p.classList.toggle('lxo-mine', mine);
       p.classList.remove('hit', 'turn');
-      name.textContent = (mine ? '我 · ' : '') + (u ? u.name : '等待对方…');
+      name.textContent = mine ? (u && u.name === '我' ? '我' : '我 · ' + (u ? u.name : '等待对方…')) : (u ? u.name : '等待对方…');
       name.classList.toggle('lxo-name-off', !u);
       [row, sub, locked, show, action].forEach(function(el){ el.hidden = true; });
       state.className = 'p-state';
@@ -1583,8 +1584,14 @@ html[data-lx="paper"] .lxo-msg{color:#eef2ff;}
         } else {
           /* ★ 防作弊：这里只读 submitted 布尔，绝不显示对方的词 */
           locked.hidden = false;
-          locked.textContent = st.submitted[i] ? '对方已提交 · 等你' : '对方正在写…';
-          state.textContent = st.submitted[i] ? '已提交' : '写着…';
+          if (st.ai && st.ai.joined) {
+            locked.textContent = st.ai.thinking ? '小鱼正在想一个词…'
+              : st.submitted[i] ? '小鱼已填词 · 等你' : '小鱼在等你先写';
+            state.textContent = st.ai.thinking ? '思考中' : st.submitted[i] ? '已填词' : '等待你';
+          } else {
+            locked.textContent = st.submitted[i] ? '对方已提交 · 等你' : '对方正在写…';
+            state.textContent = st.submitted[i] ? '已提交' : '写着…';
+          }
           state.classList.add('lock');
         }
 
@@ -1612,12 +1619,14 @@ html[data-lx="paper"] .lxo-msg{color:#eef2ff;}
     b.hidden = false; btn.hidden = true; btn.disabled = false;
     if (st.phase === 'idle') {
       b.className = 'banner info';
-      t.textContent = '联机房间 ' + st.code + ' · 待准备';
-      s.textContent = '两人都点「我准备好了」后开局；把邀请链接发给对方，同一个房间号就能会合。';
+      t.textContent = '小鱼已经坐对面了';
+      s.textContent = '点「我准备好了」开局，你和小鱼各写一个词，两个都提交后一起揭晓。';
     } else if (st.phase === 'playing') {
       b.className = 'banner info';
       t.textContent = '第 ' + st.round + ' 轮 · 各写一个词';
-      s.textContent = '两边都提交后才会一起揭晓，先交的一方看不到对方的词。';
+      s.textContent = st.ai && st.ai.submitted
+        ? '小鱼已经写好了，就差你了。'
+        : '你先写；小鱼会等你交了，再看着你的词想一个。';
     } else if (st.phase === 'reveal') {
       b.className = 'banner miss';
       t.textContent = '没对上 · 第 ' + st.round + ' 轮';
@@ -1730,23 +1739,29 @@ html[data-lx="paper"] .lxo-msg{color:#eef2ff;}
   function goYu(){ if (CODE) location.href = '/yu?room=' + encodeURIComponent(CODE); }
 
   function enter(code, name, silent){
-    var c = String(code || '').trim().toUpperCase();
+    /* 手机端只有一个房间：固定 LOCAL，桌面上的小鱼会自己坐上对面的位置 */
+    var c = String(code || 'LOCAL').trim().toUpperCase();
     if (!/^[A-Za-z0-9_-]{1,12}$/.test(c)) {
-      if (!silent) joinErr('房间号只能是 1–12 位字母、数字、下划线或横杠');
+      if (!silent) joinErr('房间号不合法');
       return Promise.resolve(false);
     }
-    var n = String(name || '').trim() || '小鱼';
+    var n = String(name || '').trim() || '我';
     return post('/api/lx/enter', { code:c, pid:PID, name:n }).then(function(d){
       if (!d) { if (!silent) joinErr('连不上服务器'); return false; }
       if (d.error) { if (!silent) joinErr(d.error); else toast(d.error); return false; }
       CODE = c; NAME = n; SEAT = d.state.seat;
       sset('lx_room', c); sset('lx_name', n); sset('lx_mode', 'online');
-      try { history.replaceState(null, '', '/lingxi?room=' + encodeURIComponent(c)); } catch (e) {}
+      try { history.replaceState(null, '', '/lingxi'); } catch (e) {}
       setMode('online');
       join.hidden = true; joinErr('');
       lastRev = -1; lastPhase = ''; lastRound = -1; lastSubSig = '';
       render(d.state);
       openStream(); startTimers();
+      /* 让小鱼入座；失败也不影响——页面会停在「小鱼正在入座…」，
+       * 3 秒轮询的 aiActIfIdle 兜底会继续推进。 */
+      post('/api/lx/ai-join', { code:c, pid:PID }).then(function(d2){
+        if (d2 && d2.state) { SEAT = d2.state.seat; render(d2.state); }
+      });
       return true;
     });
   }
@@ -1759,25 +1774,19 @@ html[data-lx="paper"] .lxo-msg{color:#eef2ff;}
     try { history.replaceState(null, '', '/lingxi'); } catch (e) {}
     CODE = ''; SEAT = -1; ST = null;
     lastRev = -1; lastPhase = ''; lastRound = -1; lastSubSig = '';
-    toast('已回到同屏模式');
+    toast('已回到同屏双人');
   }
 
   /* ---------- 事件绑定 ---------- */
   navBtn.addEventListener('click', function(){
     if (mode === 'online') return;
-    $('#lxjRoom').value = new URLSearchParams(location.search).get('room') || sget('lx_room', '') || randCode();
-    $('#lxjName').value = sget('lx_name', '') || '小鱼';
     joinErr(''); join.hidden = false;
-    setTimeout(function(){ try { $('#lxjName').focus(); } catch (e) {} }, 60);
   });
   $('#lxjCancel').addEventListener('click', function(){ join.hidden = true; });
   join.addEventListener('click', function(e){ if (e.target === join) join.hidden = true; });
   document.addEventListener('keydown', function(e){ if (e.key === 'Escape' && !join.hidden) join.hidden = true; });
-  function goJoin(){ enter($('#lxjRoom').value, $('#lxjName').value, false); }
+  function goJoin(){ join.hidden = true; enter('LOCAL', '我', false); }
   $('#lxjGo').addEventListener('click', goJoin);
-  ['lxjRoom', 'lxjName'].forEach(function(id){
-    $('#' + id).addEventListener('keydown', function(e){ if (e.key === 'Enter') { e.preventDefault(); goJoin(); } });
-  });
 
   [0, 1].forEach(function(i){
     var wi = $('#lxoWord' + i, ui), sb = $('#lxoSubmit' + i, ui), act = $('#lxoAct' + i, ui);
@@ -1790,24 +1799,13 @@ html[data-lx="paper"] .lxo-msg{color:#eef2ff;}
     });
   });
   $('#lxoBBtn', ui).addEventListener('click', function(){ if (ST && ST.phase === 'reveal') doNext(); });
-  $('#lxoCopy', ui).addEventListener('click', copyInvite);
   $('#lxoExit', ui).addEventListener('click', exit);
-  $('#lxoGoYu', ui).addEventListener('click', goYu);
-  $('#lxoGoYu2', ui).addEventListener('click', goYu);
 
-  /* ---------- 自动恢复 / 邀请链接 ----------
-     刷新页面：sessionStorage 里记着在联机 → 静默回到原房间。
-     带 ?room= 打开：只自动填房号并展开面板，让用户确认昵称，不偷偷进房。 */
-  var urlRoom = new URLSearchParams(location.search).get('room');
-  if (sget('lx_mode', '') === 'online' && sget('lx_room', '')) {
-    enter(sget('lx_room', ''), sget('lx_name', '') || '小鱼', true).then(function(ok){
-      if (!ok) { setMode('local'); sdel('lx_mode'); }
-    });
-  } else if (urlRoom) {
-    $('#lxjRoom').value = urlRoom;
-    $('#lxjName').value = sget('lx_name', '') || '小鱼';
-    join.hidden = false;
-  }
+  /* ---------- 打开即进：手机端固定房间，小鱼自动坐对面 ----------
+     进不去（服务没起来）就把面板亮出来当兜底，功能不丢。 */
+  enter('LOCAL', '我', true).then(function(ok){
+    if (!ok) join.hidden = false;
+  });
 })();
 </script>
 </body>

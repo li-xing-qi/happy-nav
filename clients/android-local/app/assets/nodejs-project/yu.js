@@ -12,7 +12,7 @@ const crypto = require('crypto');
 /* ============================================================
    [EXTERNAL-DEP · TTS] 文字转语音（App 内嵌版改造，2026-11-28）
    ------------------------------------------------------------
-   服务器版靠 python3 + edge-tts（/root/bin/tts.py）合成；
+   服务器版靠 python3 + edge-tts（服务器端的 tts.py）合成；
    手机沙箱里没有 python3，这里改为 Node 直连微软 Edge 免费接口：
      edge-tts.js（同目录，零依赖）—— 手写最小 RFC6455 WebSocket
      客户端 + Sec-MS-GEC 鉴权，直接产出 mp3 Buffer。
@@ -53,7 +53,7 @@ module.exports = function createYu(ctx) {
   /* 心情存档：站点只读，不做任何判断（档位词由 agent-bot 写进文件）。
    * 路径按「仓库布局 → 分离部署」的顺序猜，和记忆层保持同一套约定。 */
   const WS_ROOT = process.env.WORKSPACE_DIR || process.env.MEM_DIR || process.env.QQ_WORKSPACE_ROOT
-    || (fs.existsSync('/root/qq-workspace') ? '/root/qq-workspace' : path.join(__dirname, 'workspace'));
+    || (fs.existsSync('/opt/happynav/workspace') ? '/opt/happynav/workspace' : path.join(__dirname, 'workspace'));
   const MOOD_FILE = process.env.MOOD_FILE || path.join(WS_ROOT, 'data', 'mood.json');
 
   const DIR = path.join(DATA, 'yu');
@@ -117,7 +117,7 @@ module.exports = function createYu(ctx) {
    * 15 秒的窗口会把「暂时离开」和「在线」交替刷出来，用户看到的就是「状态一直在跳」。
    * 现在放宽到 45 秒，和 act 的有效期（actOf 里的 45000）对齐：
    *   动过 → 45 秒内都算在线；超过 45 秒没动静才算走了。
-   * 注意：线上这个文件在 /root/wanxiang/yu.js（不在 agent-bot 目录里），
+   * 注意：线上这个文件在 服务器端的 yu.js（不在 agent-bot 目录里），
    * 改仓库版后部署时要单独同步这一处。 */
   const ONLINE_MS = 45000;
   /** 当前动作只在 45 秒内有效，避免「思考中」卡死在那里 */
@@ -169,6 +169,21 @@ module.exports = function createYu(ctx) {
       const r = loadRoom(normCode(code));
       return r.msgs.slice(-n).map(m => ({ pid: m.pid, name: m.name, type: m.type, text: m.text }));
     } catch (e) { return []; }
+  }
+
+  /* 小鱼直接往房间发一条图片/表情消息（AI 工具 send_pic / draw 用）。
+   * 纯附加：只多一个出口，不改任何现有逻辑。url 由调用方保证是
+   * /sticker/<表情库文件名> 或 /pics/<自己画的图>，前端按 m.type 渲染 <img>。
+   * 气泡左右由前端按 pid 判定（m.pid===PID 才是自己），seat:-1 不参与渲染。 */
+  function yuBotSendPic(code, url, type) {
+    try {
+      const r = loadRoom(normCode(code));
+      const t = type === 'sticker' ? 'sticker' : 'img';
+      return push(r, {
+        pid: 'ai-fish', name: '小鱼', avatar: '🐟', seat: -1,
+        type: t, url: String(url || ''),
+      });
+    } catch (e) { console.error('[yu bot pic]', e.message); return null; }
   }
 
   /* ---------- 上传：图片 / 语音 / 文件 / 自定义表情 ---------- */
@@ -579,5 +594,5 @@ module.exports = function createYu(ctx) {
     }
   }, 2000).unref();
 
-  return { api, file, yuBotSend, yuRecent };
+  return { api, file, yuBotSend, yuRecent, yuBotSendPic };
 };

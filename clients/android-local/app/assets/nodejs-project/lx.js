@@ -21,7 +21,7 @@ const fs = require('fs');
 const path = require('path');
 
 module.exports = function createLx(ctx) {
-  const { DATA, json, readBody, normCode } = ctx;
+  const { DATA, json, readBody, normCode, aiFill } = ctx;
   const DIR = path.join(DATA, 'lx');
   try { fs.mkdirSync(DIR, { recursive: true }); } catch (e) { console.error('[lx dir]', e.message); }
 
@@ -31,8 +31,17 @@ module.exports = function createLx(ctx) {
   const STALE_MS = 10 * 60 * 1000;  // 满房时允许顶掉 10 分钟没动静的旧座位
   const LOG_KEEP = 40;
 
+  /* 手机端人机模式：AI 占一个真实座位，走和真人完全一样的游戏流程，
+   * 区别只在于「谁在它该出手的时候替它出手」。
+   * 这样抢答、防作弊裁剪、揭晓逻辑都不用为 AI 开特例。 */
+  const AI_PID = 'ai-lx';
+  const AI_NAME = '小鱼';
+  const AI_BLIND_MS = 4500;         // 玩家一直不交，AI 最多等这么久就先盲写一个
+  const AI_THINK_MS = 900;          // 玩家交了以后，AI「想一想」再交
+
   const rooms = new Map();
   const saveTimers = new Map();
+  const aiTimers = new Map();
 
   function roomPath(code) {
     return path.join(DIR, code.replace(/[^A-Za-z0-9_-]/g, '') + '.json');
@@ -58,6 +67,7 @@ module.exports = function createLx(ctx) {
       ready: [false, false],  // idle / over 时「准备好了 / 再来一局」
       nextVotes: [false, false], // reveal 时两边都点才进入下一轮
       log: [],                // 系统消息
+      ai: { joined: false, thinking: false, at: 0 },  // 人机模式：AI 是否入座 / 正在想词
       rev: 1, lastAt: Date.now(),
       subs: new Set(), peerSig: ''
     };
@@ -85,6 +95,9 @@ module.exports = function createLx(ctx) {
         r.log = Array.isArray(j.log) ? j.log.slice(-LOG_KEEP) : [];
         r.rev = Math.max(1, Number(j.rev) || 1);
         r.lastAt = Number(j.lastAt) || Date.now();
+        if (j.ai && typeof j.ai === 'object') {
+          r.ai = { joined: !!j.ai.joined, thinking: false, at: Number(j.ai.at) || 0 };
+        }
         if (Array.isArray(j.users)) {
           r.users = j.users.slice(0, MAX_MEMBERS)
             .filter(u => u && u.pid)
@@ -111,7 +124,7 @@ module.exports = function createLx(ctx) {
           phase: r.phase, round: r.round, words: r.words, revealed: r.revealed,
           result: r.result, history: r.history.slice(-60), score: r.score,
           ready: r.ready, nextVotes: r.nextVotes, log: r.log.slice(-LOG_KEEP),
-          rev: r.rev, lastAt: r.lastAt
+          ai: r.ai, rev: r.rev, lastAt: r.lastAt
         }));
       } catch (e) { console.error('[lx save]', r.code, e.message); }
     }, 900));
@@ -120,7 +133,7 @@ module.exports = function createLx(ctx) {
   function publicUser(u, me) {
     return {
       seat: u.seat, name: u.name, avatar: u.avatar || '🐟',
-      online: isOnline(u), me: u.pid === me.pid
+      online: isOnline(u), me: u.pid === me.pid, ai: u.pid === AI_PID
     };
   }
 
@@ -133,6 +146,7 @@ module.exports = function createLx(ctx) {
   function viewFor(r, pid) {
     const me = r.users.find(u => u.pid === pid) || null;
     const seat = me ? me.seat : -1;
+    const aiSeat = r.users.findIndex(u => u.pid === AI_PID);
     const revealed = !!r.revealed || r.phase === 'reveal' || r.phase === 'over';
     const words = revealed ? r.words.slice() : r.words.map((w, i) => (i === seat ? w : null));
     const users = r.users.map(u => publicUser(u, me || { pid: '' }));
@@ -141,6 +155,11 @@ module.exports = function createLx(ctx) {
       phase: r.phase, round: r.round, score: r.score,
       seat, me: me ? { name: me.name, avatar: me.avatar, seat: me.seat } : null,
       users,
+      ai: {
+        joined: aiSeat >= 0, seat: aiSeat, name: AI_NAME,
+        thinking: !!(r.ai && r.ai.thinking),
+        submitted: aiSeat >= 0 ? r.words[aiSeat] !== null : false,
+      },
       peer: (() => {
         const p = r.users.find(u => u.pid !== pid);
         return p ? publicUser(p, me || { pid: '' }) : null;
@@ -173,11 +192,187 @@ module.exports = function createLx(ctx) {
     saveRoom(r); broadcast(r);
   }
 
+  /* ============================================================
+     人机模式：AI 占一个座位，替它「出手」
+     ------------------------------------------------------------
+     所有动作都走和真人一样的房间规则（ready / submit / next），
+     只是由服务端在合适时机代劳；AI 出手前会有 0.9–4.5 秒的延迟，
+     让人能看见「小鱼正在想…」，而不是瞬间出词像作弊。
+     ============================================================ */
+  function cleanWord(s) {
+    let t = String(s == null ? '' : s).split(/[\r\n]/)[0].trim();
+    t = t.replace(/^["'「『《（(\s]+|["'」』》）)\s]+$/g, '');
+    t = t.replace(/^(我写|答案|词语|词)[：:]\s*/g, '');
+    t = t.replace(/[^\u4e00-\u9fa5A-Za-z0-9]/g, '');
+    return t.slice(0, 12);
+  }
+
+  function aiSeat(r) { return r.users.findIndex(u => u.pid === AI_PID); }
+
+  /** 座位规整：真人永远坐 0（左），AI 坐 1（右）。
+   * 只在没有未揭晓词的时候调用，否则 words 会跟名字错位。 */
+  function orderSeats(r) {
+    const ai = r.users.find(u => u.pid === AI_PID);
+    if (!ai) return;
+    const humans = r.users.filter(u => u.pid !== AI_PID);
+    const next = humans.concat([ai]);
+    next.forEach((u, i) => { u.seat = i; });
+    r.users = next;
+    if (!r.revealed) r.words = [null, null];
+    r.ready = [false, false];
+    r.nextVotes = [false, false];
+  }
+
+  function clearAiTimer(code) {
+    const t = aiTimers.get(code);
+    if (t) { clearTimeout(t); aiTimers.delete(code); }
+  }
+
+  /** 同一房间同时只跑一个 AI 定时器；再次调用会顶掉上一个 */
+  function aiLater(code, ms, fn) {
+    clearAiTimer(code);
+    aiTimers.set(code, setTimeout(() => {
+      aiTimers.delete(code);
+      const r = rooms.get(code);
+      if (!r) return;
+      try { fn(r); } catch (e) { console.error('[lx ai]', e.message); }
+    }, Math.max(0, ms)));
+  }
+
+  /** 两边都有词才揭晓；由服务端算结果并同时推给两个人 */
+  function settle(r) {
+    if (r.words[0] === null || r.words[1] === null) return false;
+    const a = r.words[0], b2 = r.words[1];
+    const hit = normalized(a) === normalized(b2);
+    r.history.push({ round: r.round, a, b: b2, hit });
+    r.revealed = true; r.result = hit ? 'hit' : 'miss';
+    if (hit) {
+      r.phase = 'over'; r.score += 1;
+      r.ready = [false, false];
+      pushLog(r, `—— 第 ${r.round} 轮对上了「${a}」，默契 +1 ——`);
+    } else {
+      r.phase = 'reveal';
+      r.nextVotes = [false, false];
+      pushLog(r, `—— 第 ${r.round} 轮没对上，看看历史再写一次 ——`);
+    }
+    aiAct(r);
+    return true;
+  }
+
+  /** 新一轮开局后的统一收尾：清空词、重置投票，并让 AI 开始想 */
+  function beginRound(r, first) {
+    orderSeats(r);
+    if (first) { r.round = 1; r.history = []; }
+    else r.round += 1;
+    r.words = [null, null];
+    r.revealed = false; r.result = null;
+    r.nextVotes = [false, false];
+    r.ready = [false, false];
+    r.phase = 'playing';
+    pushLog(r, first ? '—— 新的一局开始，两人各写一个词 ——'
+      : `—— 第 ${r.round} 轮开始，请再各写一个词 ——`);
+    aiFillWord(r, AI_BLIND_MS);
+  }
+
+  /** AI 想词：玩家先交 → 0.9 秒后交；玩家一直不交 → 4.5 秒后盲写 */
+  function aiFillWord(r, delayMs) {
+    const i = aiSeat(r);
+    if (i < 0 || r.phase !== 'playing' || r.words[i] !== null) return;
+    const humanSeat = r.users.findIndex(u => u.pid !== AI_PID);
+    const playerWord = humanSeat >= 0 ? r.words[humanSeat] : null;
+    if (!r.ai) r.ai = { joined: true, thinking: false, at: 0 };
+    /* 玩家已经交了：重新计时，让它看起来是「看了你的词再写」 */
+    if (r.ai.thinking && delayMs >= AI_BLIND_MS && playerWord !== null) delayMs = AI_THINK_MS;
+    r.ai.thinking = true;
+    r.ai.at = Date.now();
+    touch(r);
+
+    aiLater(r.code, delayMs, (rr) => {
+      const k = aiSeat(rr);
+      if (k < 0 || rr.phase !== 'playing' || rr.words[k] !== null) {
+        if (rr.ai) rr.ai.thinking = false;
+        touch(rr);
+        return;
+      }
+      const hs = rr.users.findIndex(u => u.pid !== AI_PID);
+      const word = hs >= 0 ? rr.words[hs] : null;
+      const info = { code: rr.code, round: rr.round, playerWord: word, history: rr.history.slice(-6) };
+      Promise.resolve()
+        .then(() => (typeof aiFill === 'function' ? aiFill(info) : ''))
+        .then((w) => {
+          const k2 = aiSeat(rr);
+          if (k2 < 0 || rr.phase !== 'playing' || rr.words[k2] !== null) {
+            if (rr.ai) rr.ai.thinking = false;
+            touch(rr);
+            return;
+          }
+          rr.words[k2] = cleanWord(w) || '月亮';
+          if (rr.ai) rr.ai.thinking = false;
+          pushLog(rr, `${AI_NAME} 交了第 ${rr.round} 轮的词`);
+          settle(rr);
+          touch(rr);
+        })
+        .catch((e) => {
+          console.error('[lx ai fill]', e && e.message);
+          if (rr.ai) rr.ai.thinking = false;
+          touch(rr);
+        });
+    });
+  }
+
+  /** 按当前阶段决定 AI 下一步：准备 / 想词 / 点下一轮 */
+  function aiAct(r) {
+    const i = aiSeat(r);
+    if (i < 0) return;
+    const ai = r.users[i];
+    if (!r.ai) r.ai = { joined: true, thinking: false, at: 0 };
+    if (ai) ai.lastSeen = Date.now();
+
+    if (r.phase === 'idle' || r.phase === 'over') {
+      if (r.ready[i]) return;
+      aiLater(r.code, 700, (rr) => {
+        if (rr.phase !== 'idle' && rr.phase !== 'over') return;
+        const k = aiSeat(rr);
+        if (k < 0 || rr.ready[k]) return;
+        rr.ready[k] = true;
+        if (rr.ready[0] && rr.ready[1]) beginRound(rr, true);
+        touch(rr);
+      });
+      return;
+    }
+
+    if (r.phase === 'playing') {
+      if (r.words[i] !== null || (r.ai && r.ai.thinking)) return;
+      aiFillWord(r, AI_BLIND_MS);
+      return;
+    }
+
+    if (r.phase === 'reveal') {
+      if (r.nextVotes[i]) return;
+      aiLater(r.code, 1300, (rr) => {
+        if (rr.phase !== 'reveal') return;
+        const k = aiSeat(rr);
+        if (k < 0 || rr.nextVotes[k]) return;
+        rr.nextVotes[k] = true;
+        if (rr.nextVotes[0] && rr.nextVotes[1]) beginRound(rr, false);
+        touch(rr);
+      });
+    }
+  }
+
+  /** 兜底：服务重启 / 页面刷新后，房间里可能停在一个「AI 该出手」的阶段。
+   * 只在没有待执行定时器时才补一次，避免 3 秒轮询把定时器一直顶掉。 */
+  function aiActIfIdle(r) {
+    if (aiSeat(r) < 0) return;
+    if (aiTimers.has(r.code)) return;
+    aiAct(r);
+  }
+
   /* ================= 接口 ================= */
   async function api(req, res, u, p) {
 
     /* 房间一览：给「小鱼」这种陪玩客户端用。
-     * 它不知道老板会开什么房号，所以需要一个「现在哪些房有人在玩」的列表。
+     * 它不知道用户会开什么房号，所以需要一个「现在哪些房有人在玩」的列表。
      * 只暴露房间号和成员名，不暴露任何词（words/history），否则等于作弊。 */
     if (p === '/api/lx/rooms') {
       const list = [];
@@ -203,6 +398,46 @@ module.exports = function createLx(ctx) {
       return json(res, { ok: true, rooms: list });
     }
 
+    /* 手机端人机模式：给房间塞一个 AI 座位。
+     * 只有房里没有第二个真人时才允许，避免把正在异地联机的人挤掉。 */
+    if (p === '/api/lx/ai-join') {
+      const b = await readBody(req);
+      const code = normCode(b.code);
+      const pid = cleanStr(b.pid, 40);
+      if (!CODE_RE.test(code)) return json(res, { error: '房间号不对' });
+      const r = loadRoom(code);
+      const me = r.users.find(x => x.pid === pid);
+      if (!me) return json(res, { error: '先加入房间' });
+      me.lastSeen = Date.now();
+
+      let ai = r.users.find(x => x.pid === AI_PID);
+      const humans = r.users.filter(x => x.pid !== AI_PID);
+      if (humans.length > 1) return json(res, { error: '房间里已经有真人了', human: true });
+
+      /* 开局前整理座位：真人坐 0，AI 坐 1。词是按下标存的，
+       * 所以只在 idle/over 这种没有未揭晓词的时候才重排。 */
+      if (!ai) {
+        if (r.phase === 'idle' || r.phase === 'over') {
+          r.users = humans.concat([{ pid: AI_PID, name: AI_NAME, avatar: '🐟', seat: 1, lastSeen: Date.now(), hits: [] }]);
+          r.users.forEach((u, i) => { u.seat = i; });
+          r.ready = [false, false]; r.nextVotes = [false, false];
+          ai = r.users[1];
+        } else {
+          ai = { pid: AI_PID, name: AI_NAME, avatar: '🐟', seat: r.users.length, lastSeen: Date.now(), hits: [] };
+          r.users.push(ai);
+        }
+        pushLog(r, `${AI_NAME} 坐到了对面`);
+      }
+      ai.lastSeen = Date.now();
+      r.ai = { joined: true, thinking: false, at: Date.now() };
+      if (r.phase === 'idle') orderSeats(r);
+      if (r.phase === 'idle' || r.phase === 'over') r.ready[ai.seat] = true;
+
+      touch(r);
+      aiAct(r);
+      return json(res, { ok: true, state: viewFor(r, me.pid) });
+    }
+
     if (p === '/api/lx/enter') {
       const b = await readBody(req);
       const code = normCode(b.code);
@@ -221,6 +456,19 @@ module.exports = function createLx(ctx) {
         if (r.users.length >= MAX_MEMBERS) {
           const alive = r.users.filter(x => now - x.lastSeen < STALE_MS);
           if (alive.length < r.users.length) { r.users = alive; r.users.forEach((x, i) => x.seat = i); }
+        }
+        /* 人机房间本来就只有一个人：上一台设备 / 上一次打开的座位
+         * 60 秒没心跳就让给新人，否则换设备进来会永远卡在「房间已满」。
+         * AI 座位不动，它不会掉线。 */
+        if (r.users.length >= MAX_MEMBERS) {
+          const stale = r.users.filter(x => x.pid !== AI_PID && now - x.lastSeen > ONLINE_MS);
+          if (stale.length) {
+            r.users = r.users.filter(x => !stale.includes(x));
+            r.users.forEach((x, i) => { x.seat = i; });
+            if (!r.revealed) r.words = [null, null];
+            r.ready = [false, false]; r.nextVotes = [false, false];
+            pushLog(r, '上一个座位断线太久，让给了新来的');
+          }
         }
         if (r.users.length >= MAX_MEMBERS) return json(res, { error: `房间 ${code} 已经满了（最多 2 人）`, full: true });
         me = { pid, name: cleanStr(b.name, 12) || '小鱼', avatar: cleanStr(b.avatar, 16) || '🐟',
@@ -252,20 +500,10 @@ module.exports = function createLx(ctx) {
       pushLog(r, `${me.name} 交了第 ${r.round} 轮的词`);
 
       /* ★ 只有两边都交了才揭晓；由服务端算结果并同时推给两个人 */
-      if (r.words[0] !== null && r.words[1] !== null) {
-        const a = r.words[0], b2 = r.words[1];
-        const hit = normalized(a) === normalized(b2);
-        r.history.push({ round: r.round, a, b: b2, hit });
-        r.revealed = true; r.result = hit ? 'hit' : 'miss';
-        if (hit) {
-          r.phase = 'over'; r.score += 1;
-          r.ready = [false, false];
-          pushLog(r, `—— 第 ${r.round} 轮对上了「${a}」，默契 +1 ——`);
-        } else {
-          r.phase = 'reveal';
-          r.nextVotes = [false, false];
-          pushLog(r, `—— 第 ${r.round} 轮没对上，看看历史再写一次 ——`);
-        }
+      if (!settle(r)) {
+        /* 还没揭晓：如果 AI 正在等玩家，就让它在 0.9 秒内交卷 */
+        const ai = aiSeat(r);
+        if (ai >= 0 && r.words[ai] === null) aiFillWord(r, AI_THINK_MS);
       }
       touch(r);
       return json(res, { ok: true, state: viewFor(r, me.pid) });
@@ -281,12 +519,7 @@ module.exports = function createLx(ctx) {
       if (r.phase !== 'reveal') return json(res, { error: '现在不能进入下一轮' });
       r.nextVotes[me.seat] = true;
       if (r.nextVotes[0] && r.nextVotes[1]) {
-        r.round += 1;
-        r.words = [null, null];
-        r.revealed = false; r.result = null;
-        r.nextVotes = [false, false];
-        r.phase = 'playing';
-        pushLog(r, `—— 第 ${r.round} 轮开始，请再各写一个词 ——`);
+        beginRound(r, false);
       }
       touch(r);
       return json(res, { ok: true, state: viewFor(r, me.pid) });
@@ -302,10 +535,7 @@ module.exports = function createLx(ctx) {
       if (r.phase !== 'idle' && r.phase !== 'over') return json(res, { error: '现在不需要准备' });
       r.ready[me.seat] = true;
       if (r.ready[0] && r.ready[1]) {
-        r.phase = 'playing'; r.round = 1;
-        r.words = [null, null]; r.revealed = false; r.result = null;
-        r.history = []; r.ready = [false, false]; r.nextVotes = [false, false];
-        pushLog(r, '—— 新的一局开始，两人各写一个词 ——');
+        beginRound(r, true);
       }
       touch(r);
       return json(res, { ok: true, state: viewFor(r, me.pid) });
@@ -317,6 +547,7 @@ module.exports = function createLx(ctx) {
       const me = r.users.find(x => x.pid === cleanStr(u.searchParams.get('pid'), 40));
       if (!me) return json(res, { needJoin: true });
       me.lastSeen = Date.now();
+      aiActIfIdle(r);
       return json(res, { ok: true, rev: r.rev, state: viewFor(r, me.pid) });
     }
 
@@ -334,6 +565,14 @@ module.exports = function createLx(ctx) {
       const i = r.users.findIndex(x => x.pid === cleanStr(b.pid, 40));
       if (i >= 0) {
         const [me] = r.users.splice(i, 1);
+        /* 人机模式：真人走了就把 AI 一起撤掉，否则房间永远「满员」，
+         * 下次换设备进来会被座位占死。 */
+        const aiIdx = r.users.findIndex(x => x.pid === AI_PID);
+        if (aiIdx >= 0) {
+          r.users.splice(aiIdx, 1);
+          r.ai = { joined: false, thinking: false, at: 0 };
+          clearAiTimer(r.code);
+        }
         /* 离座者本轮未揭晓的词要撤掉，否则新人进来会卡在「已提交」 */
         if (!r.revealed && r.words[i] !== null) r.words[i] = null;
         r.users.forEach((x, k) => { x.seat = k; });
@@ -384,6 +623,9 @@ module.exports = function createLx(ctx) {
   setInterval(() => {
     const now = Date.now();
     for (const r of rooms.values()) {
+      /* AI 不会掉线：每轮把它的心跳打满，否则 10 分钟后会被当成僵尸座位顶掉 */
+      const ai = r.users.find(x => x.pid === AI_PID);
+      if (ai) ai.lastSeen = now;
       const sig = r.users.map(x => (now - x.lastSeen < ONLINE_MS ? '1' : '0')).join('|');
       if (sig !== r.peerSig) {
         r.peerSig = sig;

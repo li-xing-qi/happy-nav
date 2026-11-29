@@ -255,7 +255,7 @@ function renderTurns(turns) {
   return turns
     .map((t) => {
       const parts = [];
-      if (t.user) parts.push(`老板：${t.user}`);
+      if (t.user) parts.push(`用户：${t.user}`);
       if (t.assistant) parts.push(`小鱼：${t.assistant}`);
       return parts.join('\n');
     })

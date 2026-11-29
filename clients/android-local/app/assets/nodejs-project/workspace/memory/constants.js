@@ -4,7 +4,7 @@
  * 为什么这么设计：
  * 1) 现网已有 MEMORY.md / chatlog.jsonl / AGENTS.md / shared-state.json 四个写入端，
  *    本系统坚持「只读旧数据 + 旁路元数据 + 新增文件」，所以所有旧文件路径必须集中在这里，
- *    避免任何模块把 /root/qq-workspace 这类硬编码散落到代码里。
+ *    避免任何模块把 /opt/happynav/workspace 这类硬编码散落到代码里。
  * 2) 所有路径都可通过 process.env 覆盖，同时提供 resolvePaths / setRoot 供 selftest 指向临时目录，
  *    这样测试永远不会碰到真实数据文件。踩过的坑：模块加载时把路径算成常量快照，
  *    之后 setRoot 不生效，测试会误写真实目录。
@@ -22,7 +22,7 @@ const path = require('path');
 const crypto = require('crypto');
 
 /** 现网工作区根目录，可用环境变量整体覆盖。 */
-const DEFAULT_ROOT = '/root/qq-workspace';
+const DEFAULT_ROOT = '/opt/happynav/workspace';
 
 /** 本模块所在目录（部署时即 <root>/memory，用作测试夹具基准，不依赖默认 root 在本机存在）。 */
 const MODULE_DIR = __dirname;
@@ -81,7 +81,7 @@ const COMPACT_MAX_DIGESTS_PER_RUN = 50;
 /** 浓缩成一条长期事实时的最大字数。 */
 const COMPACT_FACT_MAX_CHARS = 200;
 
-/** 时效性词：命中说明这条信息会过期（三年以前的课表没人记得住）。 */
+/** 时效性词：命中说明这条信息会过期（太久之前的安排没人记得住）。 */
 const TIME_SENSITIVE_WORDS = Object.freeze([
   '课表', '考试', '上机', '周次', '单周', '双周', '第几周', '临时安排',
   '明天', '下周', '截止', '期中', '期末', '补课', '调课', '排班',
@@ -112,7 +112,7 @@ const LEGACY_FILES = Object.freeze({
  * 常规削减只作用于 recent（近期对话）与 ephemeral（局内明细）——
  * 这两层本来就设计成「浓缩后上浮」，重复与噪声可以安全丢弃。
  * 仅当调用方显式传了极小的 budgetBytes、且前两层裁光仍超预算时，
- * 才依次裁 longterm（从头部保留「关于老板」等靠前行）与 adapters，并置 meta.degraded。
+ * 才依次裁 longterm（从头部保留「关于用户」等靠前行）与 adapters，并置 meta.degraded。
  * adapters 优先级最高（用户说「下一步别连」必须即时生效），最后才动。
  *
  * total 保持在 30KB 上下：正常情况下 identity+longterm 约 18KB，

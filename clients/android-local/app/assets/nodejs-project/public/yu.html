@@ -265,7 +265,7 @@ header{flex:0 0 auto;display:flex;align-items:center;gap:10px;padding:11px 16px;
     transition:transform .24s ease;box-shadow:14px 0 40px rgba(0,0,0,.12);}
   .side.open{transform:none;}
   /* 侧栏打开时不再压暗页面：只留一层透明可点区域，点空白处收起抽屉。
-     以前是 rgba(10,20,25,.35)，看起来像整屏亮度被调低，老板明确不想要。 */
+     以前是 rgba(10,20,25,.35)，看起来像整屏亮度被调低，用户明确不想要。 */
   .side-mask{position:fixed;inset:0;background:transparent;z-index:23;}
   .tip{display:none;}
   .msg .col{max-width:82%;}
@@ -579,7 +579,7 @@ header{flex:0 0 auto;display:flex;align-items:center;gap:10px;padding:11px 16px;
   <!-- [EXTERNAL-DEP · TTS] 文字转语音：服务器用 edge-tts 合成，不占浏览器 -->
   <div style="border-top:1px solid var(--line);margin-top:14px;padding-top:14px">
     <div style="font-size:12px;color:var(--ink2);margin-bottom:7px">🔊 或者让它念一段文字：</div>
-    <textarea id="ttsText" rows="2" maxlength="800" placeholder="输入要念的内容，比如「老板，该吃饭啦」"
+    <textarea id="ttsText" rows="2" maxlength="800" placeholder="输入要念的内容，比如「用户，该吃饭啦」"
       style="width:100%;box-sizing:border-box;padding:9px 11px;border:1px solid var(--line);border-radius:10px;
              background:var(--bub);color:var(--ink);font:inherit;font-size:13px;resize:vertical"></textarea>
     <div style="display:flex;gap:8px;align-items:center;margin-top:8px">
@@ -674,7 +674,7 @@ function bubbleStyle(m){
 
 /* ---------------- 打开即进（2026-11-28：房间号 / 进门卡片已删） ----------------
    手机端没有账号系统，也没有 /api/auth/me；房间固定用 local，
-   服务端会把 code 转大写，落到 data/yu/LOCAL.json。昵称固定「老板」，头像沿用本地缓存或默认 🐟。 */
+   服务端会把 code 转大写，落到 data/yu/LOCAL.json。昵称固定「用户」，头像沿用本地缓存或默认 🐟。 */
 var CODE='local';
 function bootFail(t){
   var el=$('bootTxt');if(el)el.textContent=t;
@@ -683,7 +683,7 @@ function bootFail(t){
 
 async function enterRoom(){
   try{
-    var payload={code:CODE,pid:PID,name:PROFILE.name||'老板',avatar:PROFILE.avatar||'🐟',bubble:PROFILE.bubble||'',fontSize:PROFILE.fontSize||0};
+    var payload={code:CODE,pid:PID,name:PROFILE.name||'用户',avatar:PROFILE.avatar||'🐟',bubble:PROFILE.bubble||'',fontSize:PROFILE.fontSize||0};
     var r=await fetch('/api/yu/enter',{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify(payload)}).then(x=>x.json());
     if(r.error){bootFail(r.error);return;}
@@ -1098,7 +1098,7 @@ $('recSend').onclick=async function(){
  *   语音 → POST /api/settings/tts（config.json 的 key / 模型 / 音色）
  *   外观 → 点色块就生效（applyTheme 自己写 localStorage），没有后端可提交，按钮只是「完成」
  * 音乐 → 不提交，直接改全站音频（WNAV_AUDIO），按钮只是「完成」
- * 音乐以前只在首页设置里，老板说在与鱼里也想调，所以又加回第 4 个 tab：
+ * 音乐以前只在首页设置里，用户说在与鱼里也想调，所以又加回第 4 个 tab：
  *   两处读写同一套 localStorage / 同一个 WNAV_AUDIO，谁改谁生效。
  * 「连接（改地址 / 刷新 / 清缓存）」仍然只在首页设置的「手机壳」里（壳能力是全站的）。
  */var SET_TAB='profile';
@@ -1322,7 +1322,7 @@ async function loadTts(){
 }
 
 /* 「🔄 刷新音色」：现问一次插件（浏览器直连会跨域/够不到内网，走我们服务端代理）。
- * 带上输入框里现在的 key —— 老板常常是刚粘完 key、还没保存就想先看看有哪些嗓子。 */
+ * 带上输入框里现在的 key —— 用户常常是刚粘完 key、还没保存就想先看看有哪些嗓子。 */
 $('voiceRefresh').onclick=async function(){
   var btn=$('voiceRefresh');
   var tip=$('voiceTip');

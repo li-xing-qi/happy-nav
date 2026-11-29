@@ -24,7 +24,7 @@ public class MainActivity extends Activity {
     private static final String TAG = "NodeSpike";
     private static final int PORT = 3000;
     private static final String ASSET_DIR = "nodejs-project";
-    private static final String ASSET_VERSION = "1.1.0";
+    private static final String ASSET_VERSION = "1.3.0";
 
     private native void startNode(String scriptPath);
 

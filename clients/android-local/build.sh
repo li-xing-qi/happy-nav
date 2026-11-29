@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 最小手写 APK 构建脚本：aapt2 → javac → clang++ → d8 → 打包 → zipalign → apksigner
-# 用法：bash build.sh        （产物：build/happy-nav-local-1.1.apk）
+# 用法：bash build.sh        （产物：build/happy-nav-local-1.3.apk）
 #
 # 注意：javac/d8/aapt2 等是原生 Windows 程序，不认 Git Bash 的 /c/... /d/... 路径，
 #       所以脚本先 cd 到工程根、统一用相对路径，SDK 绝对路径用 cygpath -w 转换。
@@ -30,10 +30,10 @@ WIN_JAR="$(cygpath -w "$PLATFORM/android.jar")"
 
 APK_UNSIGNED="$BUILD/app-unsigned.apk"
 APK_ALIGNED="$BUILD/app-aligned.apk"
-APK_OUT="$BUILD/happy-nav-local-1.1.apk"
-KS="$BUILD/spike.keystore"
-KS_PASS="spike123"
-KS_ALIAS="spike"
+APK_OUT="$BUILD/happy-nav-local-1.3.apk"
+KS="$BUILD/happynav.keystore"
+KS_PASS="change-me"
+KS_ALIAS="happynav"
 
 step() { printf '\n== %s ==\n' "$*"; }
 
@@ -68,7 +68,7 @@ step "1/8 aapt2 compile + link"
   --java "$GEN" \
   --min-sdk-version 24 \
   --target-sdk-version 34 \
-  --version-code 2 --version-name "1.1" \
+  --version-code 4 --version-name "1.3" \
   "$BUILD/res.zip"
 echo "base.apk: $(du -h "$BUILD/base.apk" | cut -f1)"
 
@@ -120,7 +120,7 @@ if [ ! -f "$KS" ]; then
   "$JDK/bin/keytool.exe" -genkeypair -keystore "$KS" -alias "$KS_ALIAS" \
     -keyalg RSA -keysize 2048 -validity 10000 \
     -storepass "$KS_PASS" -keypass "$KS_PASS" \
-    -dname "CN=HappyNav Local Spike, OU=dev, O=happynav, L=SZ, ST=GD, C=CN" >/dev/null 2>&1
+    -dname "CN=HappyNav Local, OU=dev, O=happynav, C=CN" >/dev/null 2>&1
   echo "已生成 $KS (storepass=$KS_PASS alias=$KS_ALIAS)"
 else
   echo "复用已有 $KS"

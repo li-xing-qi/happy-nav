@@ -1,21 +1,41 @@
-# ---------- 构建产物（APK / dex / keystore / 中间文件）----------
+# ---------- 构建产物（APK / 签名 / 中间文件 / 日志）----------
 build/
 _stage/
-
-# ---------- 预编译依赖：体积太大，按 README 自行准备 ----------
-app/include/
-app/jniLibs/**/*.so
-
-# ---------- 背景音乐（25MB mp3，运行时装进 assets，不入库）----------
-app/assets/nodejs-project/public/music/*.mp3
-
-# ---------- 运行态数据（聊天记录 / 上传 / 记忆 / 心情，含隐私）----------
-app/assets/nodejs-project/data/
-app/assets/nodejs-project/workspace/memory/data/
-app/assets/nodejs-project/workspace/data/
-app/assets/nodejs-project/workspace/MEMORY.md
-app/assets/nodejs-project/workspace/chatlog.jsonl
-
-# ---------- 杂项 ----------
+*.apk
+*.idsig
 *.keystore
 *.jks
+*.log
+*.dex
+*.class
+*.jar
+
+# ---------- 预编译依赖：体积大，按 README 自行准备 ----------
+app/include/
+app/jniLibs/
+*.so
+
+# ---------- 二进制资源（体积 / 版权 / 可能含元数据，按 README 自备）----------
+app/assets/nodejs-project/public/music/*.mp3
+app/assets/nodejs-project/public/survivor/assets/*.png
+app/assets/nodejs-project/public/survivor/public/*.jpg
+app/assets/nodejs-project/public/survivor/public/*.ico
+app/assets/nodejs-project/workspace/memes/
+app/assets/nodejs-project/workspace/pics/
+*.png
+*.jpg
+*.jpeg
+*.gif
+*.webp
+
+# ---------- 运行态数据（真实记忆 / 聊天 / 上传，含隐私，绝不入库）----------
+app/assets/nodejs-project/data/
+app/assets/nodejs-project/workspace/MEMORY.md
+app/assets/nodejs-project/workspace/data/
+app/assets/nodejs-project/workspace/memory/data/
+app/assets/nodejs-project/workspace/chatlog.jsonl
+
+# ---------- 例外：并肩割草的静态平衡数据（不是运行时存档）----------
+# 主仓库根 .gitignore 有通用的 data/ 排除规则，这里显式放行这几个静态配置。
+!app/assets/nodejs-project/public/survivor/data/
+!app/assets/nodejs-project/public/survivor/data/*.json

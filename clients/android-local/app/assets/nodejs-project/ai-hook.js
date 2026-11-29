@@ -5,6 +5,7 @@
      getLlm()        → { base, key, model }（config.json 热配置）
      getRecent(src, code, n) → 最近 n 条 [{name, text, pid}]
      sendRoom(code, text) / sendYu(code, text) → 直接进程内入库发消息
+     sendRoomPic(code, url, type) / sendYuPic(code, url, type) → 发图片（可选，缺了就降级成文字链接）
 
    触发：/api/room/send → onRoomMessage(code, msg)
          /api/yu/send   → onYuMessage(code, msg)（由 server.js 把回调传给 yu.js）
@@ -12,12 +13,18 @@
    设计要点：
      · 只回文字、跳过 bot 自己（pid ai-fish / dsh-fish），绝不死循环
      · per-room 2500ms 防抖，连发合并成一次回复
-     · 非流式调 LLM（/chat/completions, stream:false），20s 超时
+     · 非流式调 LLM（/chat/completions, stream:false），单次 20s 超时
      · 没有 key / 网络失败 / 401 → 静默跳过，打一行日志
      · 全程 setImmediate + Promise 异步，绝不阻塞 send 主流程
 
+   工具循环（本轮新增）：
+     · 给模型挂 7 个工具：say_lines / remember_fact / save_rule / feel /
+       list_memes / send_pic / draw
+     · 最多 3 轮，最后一轮收走工具逼它说话；整段 40s 硬上限
+     · 工具异常一律 try-catch，错误文本喂回模型，不抛出、不崩
+
    记忆层（手机端）：
-     · system prompt 四段拼装：频道标注 + 人设(AGENTS.md) + 四层记忆 + 心情
+     · system prompt 五段拼装：频道标注 + 人设(AGENTS.md) + 四层记忆 + 心情 + 工具说明
      · 每轮往 workspace/chatlog.jsonl 记 user / assistant 两条，供下一轮 recall
      · 记忆模块不可用、mood 读不到、LLM 没有 key 时都静默降级
    ============================================================ */
@@ -34,9 +41,11 @@ const BOT_PIDS = new Set(['ai-fish', 'dsh-fish']);
 const DEBOUNCE_MS = 2500;
 const HISTORY_N = 10;
 const TIMEOUT_MS = 20000;
+const MAX_ROUNDS = 3;
+const LOOP_BUDGET_MS = 40000;
 
 /* memory/* 在 require 时就用 QQ_WORKSPACE_ROOT 解析路径，必须先设环境变量，
- * 否则它会去服务器路径 /root/qq-workspace 找一份手机上没有的数据。 */
+ * 否则它会去服务器路径 /opt/happynav/workspace 找一份手机上没有的数据。 */
 if (!process.env.QQ_WORKSPACE_ROOT) {
   process.env.QQ_WORKSPACE_ROOT = path.join(__dirname, 'workspace');
 }
@@ -44,6 +53,11 @@ const WORKSPACE = process.env.QQ_WORKSPACE_ROOT;
 const CHATLOG_PATH = path.join(WORKSPACE, 'chatlog.jsonl');
 const MOOD_PATH = path.join(WORKSPACE, 'data', 'mood.json');
 const AGENTS_PATH = path.join(WORKSPACE, 'AGENTS.md');
+const MEMES_DIR = process.env.MEME_DIR || path.join(WORKSPACE, 'memes');
+const MEMES_INDEX = path.join(MEMES_DIR, 'INDEX.md');
+const PICS_DIR = process.env.PICS_DIR || path.join(WORKSPACE, 'pics');
+const FACTS_PATH = path.join(WORKSPACE, 'memory', 'data', 'longterm-facts.json');
+const ADAPTERS_PATH = path.join(WORKSPACE, 'memory', 'data', 'adapters.json');
 
 /* 四层记忆：失败静默降级，不影响主回复 */
 let fourLayer = null;
@@ -53,6 +67,14 @@ try {
   fourLayer = require(fs.existsSync(memHome) ? memHome : fallback);
 } catch (e) {
   try { console.warn('[ai-hook] 记忆模块不可用，已降级：' + (e && e.message)); } catch {}
+}
+
+/* 存储层：写长期事实 / 约定时优先复用（同一套路径常量与原子写） */
+let store = null;
+try {
+  store = require(path.join(WORKSPACE, 'memory', 'store.js'));
+} catch (e) {
+  try { console.warn('[ai-hook] store.js 不可用，写入走手写兜底：' + (e && e.message)); } catch {}
 }
 
 let ctx = null;
@@ -184,7 +206,7 @@ function moodBlock() {
   }
 }
 
-/** 四段拼装：频道标注 → 人设 → 记忆 → 心情（总长控制在 3500 字以内） */
+/** 五段拼装：频道标注 → 人设 → 记忆 → 心情 → 工具说明（总长控制在 3500 字以内） */
 function buildSystem(cfg) {
   const parts = [CHANNEL_NOTE];
   const persona = personaText();
@@ -196,7 +218,7 @@ function buildSystem(cfg) {
   parts.push(OUTPUT_RULE);
   let sys = parts.join('\n\n');
   if (sys.length > 3500) sys = sys.slice(0, 3500);   // 硬兜底，正常拼装不会触发
-  return sys;
+  return sys + '\n\n' + TOOL_NOTE;                    // 工具说明放最后，不会被上面截掉
 }
 
 /** 流水账：写失败绝不影响聊天 */
@@ -206,7 +228,7 @@ function logLine(role, text, name) {
       ts: new Date().toISOString(),
       channel: 'yu',
       uid: 'owner',
-      name: name || (role === 'assistant' ? BOT_NAME : '老板'),
+      name: name || (role === 'assistant' ? BOT_NAME : '用户'),
       role,
       text: String(text == null ? '' : text).slice(0, 2000),
     }) + '\n');
@@ -222,9 +244,609 @@ function placeholderOf(type, msg) {
   return '';
 }
 
-/* 【扩展点 · P1】记忆写入：等 remember_fact / save_rule 工具接进来后，
- * 在这里（reply 之前）调 fourLayer.writeRule / store.appendLongtermFact，
- * 并把确认语通过 sendYu 回给老板。本轮只读，不写长期记忆。 */
+/* ============================================================
+   工具层（OpenAI function calling）
+   ============================================================ */
+
+const TOOL_NOTE = [
+  '【你能做的事】',
+  '你不只是会打字。需要连发就用 say_lines；他说「记住」就用 remember_fact；',
+  '他定了规矩用 save_rule；被夸/被凶可以 feel 调好感度；',
+  '想发表情先 list_memes 再 send_pic；他让你画图就 draw（只写 SVG，不要外部图片）。',
+  '工具名虽然是英文，直接用就行。没事不要乱调工具。',
+].join('\n');
+
+const TOOLS = [
+  {
+    type: 'function',
+    function: {
+      name: 'say_lines',
+      description: '连发多条短消息（1~4 条，每条不超过 120 字）。当你想分几条说、或对方让你「多说几句/连发」时用。普通一句话回复不要用。',
+      parameters: {
+        type: 'object',
+        properties: {
+          lines: {
+            type: 'array',
+            items: { type: 'string' },
+            minItems: 1,
+            maxItems: 4,
+            description: '要依次发出的消息，按顺序排列，每条不超过 120 字',
+          },
+        },
+        required: ['lines'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'remember_fact',
+      description: '记住一件关于他的长期事实（喜好、习惯、重要的人和事）。只有他明确让你记、或说了明显值得长期记住的事时才用，日常寒暄不要记。',
+      parameters: {
+        type: 'object',
+        properties: {
+          text: { type: 'string', description: '一句话说清这件事，比如「他喜欢喝冰美式」' },
+        },
+        required: ['text'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'save_rule',
+      description: '记一条他定的规矩或约定（怎么称呼他、聊天习惯、以后都要这样做的事）。他说「以后都…」「叫我…」「记住这个规矩」时用。',
+      parameters: {
+        type: 'object',
+        properties: {
+          text: { type: 'string', description: '这条约定本身，比如「叫我老王」' },
+        },
+        required: ['text'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'feel',
+      description: '调整自己的好感度。被夸、被需要、被哄就 +1~+3；被凶、被冷落就 -1~-3。一次最多 ±5，不要每句话都调。',
+      parameters: {
+        type: 'object',
+        properties: {
+          delta: { type: 'integer', minimum: -5, maximum: 5, description: '好感度变化量，正数是变开心，负数是掉心情' },
+          why: { type: 'string', description: '一句话原因，比如「他夸我了」' },
+        },
+        required: ['delta'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'list_memes',
+      description: '查看表情库有哪些图（最多返回 30 个）。发表情之前先用这个挑一个真实存在的文件名，不要凭空编文件名。',
+      parameters: {
+        type: 'object',
+        properties: {
+          keyword: { type: 'string', description: '可选，按关键词筛，比如「猫」「无语」' },
+        },
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'send_pic',
+      description: '发一张表情包到聊天里。文件名必须来自 list_memes 的结果，不能编。',
+      parameters: {
+        type: 'object',
+        properties: {
+          name: { type: 'string', description: '表情库里的确切文件名，比如 cat_smirk_closeup.jpg' },
+        },
+        required: ['name'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'draw',
+      description: '自己画一张 SVG 图发给他。他让你画图、画个头像、画个示意图时用。必须手写完整 SVG，不要引用外部图片或网络资源，不要写脚本。',
+      parameters: {
+        type: 'object',
+        properties: {
+          svg: { type: 'string', description: '完整 SVG 源码，必须以 <svg 开头带 xmlns="http://www.w3.org/2000/svg"，建议 viewBox="0 0 400 300"' },
+          caption: { type: 'string', description: '配一句话，比如「鲸鱼」' },
+        },
+        required: ['svg'],
+      },
+    },
+  },
+];
+
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+/* 发送：统一出口，方便降级与记账 */
+function sendText(source, code, text) {
+  const t = String(text == null ? '' : text).slice(0, 2000);
+  if (!t) return false;
+  if (source === 'yu') {
+    ctx.sendYu(code, t);
+    logLine('assistant', t);
+  } else {
+    ctx.sendRoom(code, t);
+  }
+  return true;
+}
+
+/** 发图片：优先用 shell 注入的 sendYuPic / sendRoomPic，没有就降级成「文字 + 链接」 */
+function sendImage(source, code, url, kind) {
+  const type = kind === 'sticker' ? 'sticker' : 'img';
+  const prefix = type === 'sticker' ? '[表情] ' : '[图片] ';
+  if (source === 'yu') {
+    if (typeof ctx.sendYuPic === 'function') {
+      let m = null;
+      try { m = ctx.sendYuPic(code, url, type); } catch (e) { logErr('sendYuPic', e); }
+      if (m) { logLine('assistant', '[图片] ' + url); return true; }
+    }
+    /* 降级（App 壳没给 sendYuPic 时）：发一条带链接的文字，至少他能点开 */
+    return sendText(source, code, prefix + url);
+  }
+  if (typeof ctx.sendRoomPic === 'function') {
+    let m = null;
+    try { m = ctx.sendRoomPic(code, url, type); } catch (e) { logErr('sendRoomPic', e); }
+    if (m) return true;
+  }
+  return sendText(source, code, prefix + url);
+}
+
+/** 原子写：先写临时文件再 rename，断电不会留半个 JSON */
+function writeJsonAtomic(file, obj) {
+  const tmp = file + '.tmp-' + process.pid;
+  fs.writeFileSync(tmp, JSON.stringify(obj, null, 2));
+  fs.renameSync(tmp, file);
+}
+
+function backup(file) {
+  try { if (fs.existsSync(file)) fs.copyFileSync(file, file + '.bak'); } catch (e) { logErr('backup', e); }
+}
+
+/** 表情索引：INDEX.md 的「| 文件名 | 描述 |」表格 → { name: desc } */
+let _memesIndex = { mtime: 0, map: {} };
+function memesIndex() {
+  try {
+    const st = fs.statSync(MEMES_INDEX);
+    if (_memesIndex.mtime === st.mtimeMs) return _memesIndex.map;
+    const map = {};
+    const txt = fs.readFileSync(MEMES_INDEX, 'utf8');
+    for (const line of txt.split('\n')) {
+      const m = line.match(/^\|\s*([^\s|]+\.(?:png|jpe?g|gif|webp))\s*\|\s*([^|]*)\|/i);
+      if (m) map[m[1]] = String(m[2]).trim();
+    }
+    _memesIndex = { mtime: st.mtimeMs, map };
+    return map;
+  } catch (e) { return _memesIndex.map || {}; }
+}
+
+const IMG_EXT_RE = /\.(png|jpe?g|gif|webp)$/i;
+
+/** 七个工具的实际执行体；scope = { source, code }，永远是触发这一轮的那个房间 */
+async function runTool(name, args, scope) {
+  const a = args && typeof args === 'object' ? args : {};
+  const sc = scope && typeof scope === 'object' ? scope : { source: 'yu', code: '0000' };
+  if (!ctx) return '现在没有连上聊天室，什么都做不了';
+
+  switch (String(name || '')) {
+    /* ---------------- 1. 连发 ---------------- */
+    case 'say_lines': {
+      const raw = Array.isArray(a.lines) ? a.lines : (a.lines ? [a.lines] : []);
+      const lines = raw.map(s => String(s == null ? '' : s).trim()).filter(Boolean).slice(0, 4);
+      if (!lines.length) return '没给内容，没发';
+      let n = 0;
+      for (const line of lines) {
+        if (n) await sleep(400);
+        if (sendText(sc.source, sc.code, line.slice(0, 120))) n++;
+      }
+      return '已发出 ' + n + ' 条';
+    }
+
+    /* ---------------- 2. 长期事实 ---------------- */
+    case 'remember_fact': {
+      const text = String(a.text == null ? '' : a.text).replace(/\s+/g, ' ').trim().slice(0, 200);
+      if (text.length < 2) return '没记住：内容是空的';
+      backup(FACTS_PATH);
+      if (store && typeof store.appendLongtermFact === 'function') {
+        const rec = store.appendLongtermFact({ text, source: 'yu', kind: 'fact' });
+        if (rec) return '记住了：' + text;
+      }
+      /* 兜底手写（store 不可用时）：沿用 { version, entries: [] } 结构 */
+      try {
+        let db = { version: 1, entries: [] };
+        try { db = JSON.parse(fs.readFileSync(FACTS_PATH, 'utf8')); } catch (e) {}
+        if (!Array.isArray(db.entries)) db.entries = [];
+        db.entries.push({
+          id: 'lf_' + Date.now().toString(36),
+          at: Date.now(),
+          text,
+          status: 'active',
+          source: 'yu',
+          kind: 'fact',
+        });
+        writeJsonAtomic(FACTS_PATH, db);
+        return '记住了：' + text;
+      } catch (e) {
+        return '没记住：' + (e && e.message);
+      }
+    }
+
+    /* ---------------- 3. 约定 ---------------- */
+    case 'save_rule': {
+      const text = String(a.text == null ? '' : a.text).replace(/\s+/g, ' ').trim().slice(0, 200);
+      if (text.length < 2) return '没记下：内容是空的';
+      backup(ADAPTERS_PATH);
+      if (store && typeof store.addAdapter === 'function') {
+        /* scope 用 game + game:null：记忆层只把「无对局归属」的 active 规则
+         * 注入到无对局的聊天里（session 规则在 renderFor('yu') 时 sid 为空会被跳过）。
+         * 这样记下的约定才是长期生效，而不是写进文件却永远进不了 prompt。 */
+        const rec = store.addAdapter({
+          text,
+          scope: 'game',
+          game: null,
+          source: 'yu',
+        });
+        if (rec) return '记下了这条约定：' + text;
+      }
+      try {
+        let db = { version: 1, rules: [] };
+        try { db = JSON.parse(fs.readFileSync(ADAPTERS_PATH, 'utf8')); } catch (e) {}
+        if (!Array.isArray(db.rules)) db.rules = [];
+        db.rules.push({
+          id: 'adp_' + Date.now().toString(36),
+          at: Date.now(),
+          text,
+          scope: 'game',
+          game: null,
+          sessionId: null,
+          status: 'active',
+          supersedes: null,
+          source: 'yu',
+        });
+        writeJsonAtomic(ADAPTERS_PATH, db);
+        return '记下了这条约定：' + text;
+      } catch (e) {
+        return '没记下：' + (e && e.message);
+      }
+    }
+
+    /* ---------------- 4. 好感度 ---------------- */
+    case 'feel': {
+      const delta = Math.max(-10, Math.min(10, Math.round(Number(a.delta) || 0)));
+      const why = String(a.why == null ? '' : a.why).replace(/\s+/g, ' ').trim().slice(0, 60);
+      let m = null;
+      try { m = JSON.parse(fs.readFileSync(MOOD_PATH, 'utf8')); } catch (e) {}
+      if (!m || typeof m !== 'object') m = { affinity: 50, log: [] };
+      const before = Number.isFinite(Number(m.affinity)) ? Number(m.affinity) : 50;
+      const after = Math.max(0, Math.min(100, Math.round(before + delta)));
+      m.affinity = after;
+      m.updatedAt = Date.now();
+      const log = Array.isArray(m.log) ? m.log : [];
+      log.push({ ts: Date.now(), d: delta, why });
+      m.log = log.slice(-50);
+      try {
+        writeJsonAtomic(MOOD_PATH, m);
+      } catch (e) {
+        return '心情没写成：' + (e && e.message);
+      }
+      return '好感度现在 ' + after + (delta ? '（' + (delta > 0 ? '+' : '') + delta + '）' : '');
+    }
+
+    /* ---------------- 5. 看表情库 ---------------- */
+    case 'list_memes': {
+      const kw = String(a.keyword == null ? '' : a.keyword).trim();
+      let names = [];
+      try {
+        names = fs.readdirSync(MEMES_DIR).filter(f => IMG_EXT_RE.test(f)).sort();
+      } catch (e) {
+        return '表情库读不到：' + (e && e.message);
+      }
+      if (!names.length) return '表情库是空的';
+      const idx = memesIndex();
+      let picked = names;
+      if (kw) {
+        picked = names.filter(n => n.toLowerCase().includes(kw.toLowerCase()) ||
+          String(idx[n] || '').includes(kw));
+        if (!picked.length) return '没有和「' + kw + '」相关的表情，库里共 ' + names.length + ' 个';
+      }
+      const list = picked.slice(0, 30).map(n => {
+        const d = String(idx[n] || '').trim();
+        return d ? n + ' — ' + d.slice(0, 20) : n;
+      });
+      return '表情库共 ' + names.length + ' 个' + (kw ? '，和「' + kw + '」相关的 ' + picked.length + ' 个' : '') +
+        '，给你 ' + list.length + ' 个：\n' + list.join('\n');
+    }
+
+    /* ---------------- 6. 发表情 ---------------- */
+    case 'send_pic': {
+      const name = String(a.name == null ? '' : a.name).trim().replace(/^.*[\\/]/, '');
+      if (!name || name.includes('..')) return '文件名不对';
+      if (!IMG_EXT_RE.test(name)) return '只能发表情库里的图片文件（png/jpg/gif/webp）';
+      const full = path.join(MEMES_DIR, name);
+      if (!fs.existsSync(full)) {
+        return '没有这个表情：' + name + '。先用 list_memes 看看有哪些真实存在的文件名';
+      }
+      const ok = sendImage(sc.source, sc.code, '/sticker/' + encodeURIComponent(name), 'sticker');
+      return ok ? '表情已发出：' + name : '表情没发出去，只能给你个链接：/sticker/' + encodeURIComponent(name);
+    }
+
+    /* ---------------- 7. 画 SVG ---------------- */
+    case 'draw': {
+      const svg = String(a.svg == null ? '' : a.svg);
+      const caption = String(a.caption == null ? '' : a.caption).trim().slice(0, 60);
+      if (!/<svg[\s>]/i.test(svg)) return '没画成：缺 <svg 开头，要完整 SVG 源码';
+      if (/<script|javascript:|\bon\w+\s*=/i.test(svg)) return '没画成：SVG 里不许带脚本';
+      if (svg.length > 20000) return '没画成：SVG 太大了（超 2 万字符）';
+      try { fs.mkdirSync(PICS_DIR, { recursive: true }); } catch (e) {}
+      const d = new Date();
+      const two = n => String(n).padStart(2, '0');
+      const stamp = `${two(d.getMonth() + 1)}-${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}`;
+      const slug = (caption.replace(/[^\u4e00-\u9fa5A-Za-z0-9]/g, '') || 'draw').slice(0, 12);
+      let file = `${stamp}-${slug}.svg`;
+      let i = 2;
+      while (fs.existsSync(path.join(PICS_DIR, file))) file = `${stamp}-${slug}-${i++}.svg`;
+      try {
+        fs.writeFileSync(path.join(PICS_DIR, file), svg, 'utf8');
+      } catch (e) {
+        return '没画成：存盘失败 ' + (e && e.message);
+      }
+      const url = '/pics/' + encodeURIComponent(file);
+      /* 聊天室里 /pics/ 只放行位图，SVG 会被挡；这里统一先给一句话，再发图 */
+      if (sc.source !== 'yu' && /\.svg$/i.test(file)) {
+        sendText(sc.source, sc.code, (caption ? caption + '：' : '') + url);
+        return '画好了（已发链接）：' + file;
+      }
+      if (caption) { sendText(sc.source, sc.code, caption); await sleep(300); }
+      const ok = sendImage(sc.source, sc.code, url, 'img');
+      return ok ? '画好了，已发送' : '画好了，只发出链接：' + url;
+    }
+
+    default:
+      return '没有这个工具：' + name;
+  }
+}
+
+/* ============================================================
+   多场景层（lx / soup / survivor）
+   ------------------------------------------------------------
+   与鱼（yu）的主链路 —— note() → reply() 的工具循环、记忆注入、
+   心情、chatlog —— 一行都不动。三个游戏各走一条独立支路：
+
+     sceneOf(scene) → 'lx' | 'soup' | 'survivor'
+     SCENES[scene]  → 该场景的 prompt 与工具说明（只描述，不带状态）
+
+   关键前提：APK 出厂 config.json 里 llmKey 是空的，所以每条支路都
+   必须有本地降级，否则游戏在手机上直接不可玩。
+   ============================================================ */
+
+const SCENES = {
+  yu: { prompt: '', tools: [] },   // 老链路，占位，不在本层使用
+
+  lx: {
+    prompt: [
+      '你在和用户玩「心有灵犀」：两个人各写一个词，写得一样就算有默契。',
+      '你是其中一方，需要猜他会写什么。',
+      '只输出一个词，2–6 个汉字，不要标点、不要解释、不要引号。',
+      '如果他写的是很常见、很容易想到的词（猫、月亮、苹果这种），你就写同一个词；',
+      '如果是生僻词或抽象词，就写一个意思相近但不同的词，让游戏还有下一轮。',
+    ].join('\n'),
+    tools: ['submit_word'],
+  },
+
+  soup: {
+    prompt: [
+      '你是「海龟汤」的主持人。你知道汤底，玩家只看到汤面。',
+      '玩家提问时，只能回答：是 / 不是 / 不重要 / 部分是 / 无法确认。',
+      '回答要严格依据汤底里的事实，不要脑补。',
+      '玩家猜汤底时，判定：猜对了 / 很接近 / 还不对。',
+      '不要直接说出汤底，除非玩家基本猜对了。',
+    ].join('\n'),
+    tools: ['answer_question', 'judge_guess', 'give_hint'],
+  },
+
+  survivor: {
+    prompt: [
+      '你在和用户一起玩「并肩割草」，你是队友小鱼。',
+      '你会自己走位、攻击、捡掉落；你只需要偶尔说一句短话，不要刷屏。',
+    ].join('\n'),
+    tools: ['move', 'attack', 'speak'],
+  },
+};
+
+function sceneOf(code) {
+  const c = String(code || '');
+  if (c.startsWith('lx:') || c.startsWith('LX:')) return 'lx';
+  if (c.startsWith('soup:') || c.startsWith('SOUP:')) return 'soup';
+  if (c.startsWith('survivor:') || c.startsWith('SURVIVOR:')) return 'survivor';
+  return 'yu';
+}
+
+/** 单次短问短答：无 key / 超时 / 报错一律返回 ''，由调用方走本地降级 */
+async function quickChat(sys, user, maxMs) {
+  if (!ctx) return '';
+  const cfg = ctx.getLlm();
+  if (!cfg || !cfg.key) return '';
+  const deadline = Date.now() + Math.max(3000, Number(maxMs) || 12000);
+  try {
+    const r = await callChat(cfg, [
+      { role: 'system', content: String(sys || '') },
+      { role: 'user', content: String(user || '') },
+    ], null, deadline);
+    return String((r && r.content) || '')
+      .replace(/<think>[\s\S]*?<\/think>/gi, '')
+      .trim();
+  } catch (e) {
+    logErr('scene-chat', e);
+    return '';
+  }
+}
+
+/* ---------------- 心有灵犀：AI 填词 ---------------- */
+
+const LX_POOL = [
+  '猫', '月亮', '苹果', '雨伞', '火锅', '夏天', '海边', '小狗', '星星', '奶茶',
+  '地铁', '枕头', '风筝', '雪', '蛋糕', '长颈鹿', '烟花', '钥匙', '耳机', '橘子',
+  '雨', '彩虹', '睡衣', '西瓜', '书', '灯塔', '镜子', '风筝线', '沙发', '蝴蝶',
+  '糖', '风', '云', '咖啡', '伞', '湖', '花', '冰淇淋', '气球', '火车',
+];
+
+function cleanWord(s) {
+  let t = String(s == null ? '' : s).split(/[\r\n]/)[0].trim();
+  t = t.replace(/^["'「『《（(\s]+|["'」』》）)\s]+$/g, '');
+  t = t.replace(/^(我写|答案|词语|词)[：:]\s*/g, '');
+  t = t.replace(/[^\u4e00-\u9fa5A-Za-z0-9]/g, '');
+  if (t.length > 6) t = t.slice(0, 6);
+  return t.length >= 1 ? t : '';
+}
+
+/** info: { round, playerWord, history:[{a,b,hit}] } → Promise<string> */
+async function lxWord(info) {
+  const i = info && typeof info === 'object' ? info : {};
+  const mine = cleanWord(i.playerWord);
+  const round = Math.max(1, Number(i.round) || 1);
+  const hist = Array.isArray(i.history) ? i.history.slice(-5) : [];
+
+  if (mine) {
+    const histText = hist.length
+      ? hist.map(h => `第${h.round}轮：他写「${h.a}」，我写「${h.b}」`).join('；')
+      : '（这是第一轮）';
+    const out = await quickChat(
+      SCENES.lx.prompt,
+      `第 ${round} 轮。他刚写的是「${mine}」。历史：${histText}。只回一个词。`,
+      10000,
+    );
+    const w = cleanWord(out);
+    if (w) return w;
+    /* 本地降级：轮次越靠后越容易「猜中」，同时保留不确定性 */
+    const p = round <= 1 ? 0.45 : 0.6;
+    if (Math.random() < p) return mine;
+    const pool = LX_POOL.filter(x => x !== mine);
+    return pool[Math.floor(Math.random() * pool.length)] || '月亮';
+  }
+
+  /* 他还没交：只能盲写，本地直接抽一个 */
+  const out = await quickChat(SCENES.lx.prompt, `第 ${round} 轮，他还没写。你想写什么？只回一个词。`, 8000);
+  return cleanWord(out) || LX_POOL[Math.floor(Math.random() * LX_POOL.length)];
+}
+
+/* ---------------- 海龟汤：本地判定（无 key 也要能玩） ---------------- */
+
+function hitKeys(text, keys) {
+  const t = String(text || '');
+  let n = 0;
+  for (const k of (keys || [])) {
+    if (k && t.includes(String(k))) n++;
+  }
+  return n;
+}
+
+/** 无模型时的「是 / 不是 / 不重要」判定：negKeys 与 facts[].keys 是题库自带的 */
+function localVerdict(pz, question) {
+  const q = String(question || '');
+  if (!pz) return { verdict: 'unknown', note: '' };
+  if (hitKeys(q, pz.negKeys)) return { verdict: 'no', note: '' };
+  let best = 0, bestFact = null;
+  for (const f of (pz.facts || [])) {
+    const n = hitKeys(q, f.keys);
+    if (n > best) { best = n; bestFact = f; }
+  }
+  if (best > 0) {
+    /* 命中必踩事实（required）就算「是」；只擦到边缘事实给「部分是」 */
+    return { verdict: (best >= 2 || (bestFact && bestFact.required)) ? 'yes' : 'partial', note: '' };
+  }
+  if (hitKeys(q, pz.solutionKeys)) return { verdict: 'yes', note: '' };
+  return { verdict: 'irrelevant', note: '' };
+}
+
+function localJudge(pz, guess) {
+  const g = String(guess || '');
+  if (!pz) return { verdict: 'no', note: '' };
+  const keys = pz.solutionKeys || [];
+  const hit = hitKeys(g, keys);
+  const ratio = keys.length ? hit / keys.length : 0;
+  /* 玩家通常是把故事复述一遍，除了关键词，还要看和汤底的字面重合度 */
+  const sol = String(pz.solution || '');
+  let overlap = 0;
+  for (let i = 0; i + 4 <= g.length && i + 4 <= sol.length; i++) {
+    const seg = g.slice(i, i + 4);
+    if (sol.includes(seg)) overlap++;
+  }
+  const long = g.length >= 8 && overlap >= Math.max(4, Math.floor(g.length / 8));
+  if (ratio >= 0.6 || long) return { verdict: 'correct', note: '' };
+  if (ratio >= 0.25 || overlap >= 2) return { verdict: 'partial', note: '' };
+  return { verdict: 'no', note: '' };
+}
+
+function parseJsonLoose(text) {
+  const t = String(text || '');
+  const a = t.indexOf('{'), b = t.lastIndexOf('}');
+  if (a < 0 || b <= a) return null;
+  try { return JSON.parse(t.slice(a, b + 1)); } catch (e) { return null; }
+}
+
+/** info: { kind:'answer'|'judge', question|guess, puzzle:{...} } */
+async function soupAnswer(info) {
+  const i = info && typeof info === 'object' ? info : {};
+  const pz = i.puzzle || null;
+  const kind = i.kind === 'judge' ? 'judge' : 'answer';
+  const fallback = () => (kind === 'judge' ? localJudge(pz, i.guess) : localVerdict(pz, i.question));
+
+  if (!pz) return fallback();
+
+  const facts = (pz.facts || []).map(f => '- ' + f.text).join('\n');
+  const sys = SCENES.soup.prompt + '\n\n【汤面】' + (pz.surface || '')
+    + '\n【汤底】' + (pz.solution || '') + '\n【事实】\n' + facts;
+
+  if (kind === 'judge') {
+    const out = await quickChat(sys,
+      '玩家猜的汤底：' + String(i.guess || '') +
+      '\n只回 JSON：{"verdict":"correct|partial|no","note":"不超过12个字"}', 12000);
+    const j = parseJsonLoose(out);
+    if (j && ['correct', 'partial', 'no'].includes(j.verdict)) {
+      return { verdict: j.verdict, note: String(j.note || '').slice(0, 20) };
+    }
+    return fallback();
+  }
+
+  const out = await quickChat(sys,
+    '玩家问：' + String(i.question || '') +
+    '\n只回 JSON：{"verdict":"yes|no|irrelevant|partial|unknown","note":"不超过12个字，可以留空"}', 12000);
+  const j = parseJsonLoose(out);
+  if (j && ['yes', 'no', 'irrelevant', 'partial', 'unknown'].includes(j.verdict)) {
+    return { verdict: j.verdict, note: String(j.note || '').slice(0, 20) };
+  }
+  return fallback();
+}
+
+/* ---------------- 并肩割草：把没听懂的话翻成意图 ----------------
+ * 逐帧走位由页面里的 src/ai.js 负责（本地、零延迟），这里只做「语义」这一层：
+ * 关键词没命中时，让模型判断玩家到底想让队友干什么，再回写数值适配器。
+ * 没有 key 就返回 null，页面照旧用关键词兜底。 */
+let _svLastAt = 0;
+async function survivorIntent(info) {
+  const text = String((info && info.text) || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+  if (!text) return null;
+  const now = Date.now();
+  if (now - _svLastAt < 2000) return null;      // 实时游戏：最多 2 秒一次，别像抽风
+  _svLastAt = now;
+  const out = await quickChat(
+    SCENES.survivor.prompt,
+    '玩家对你说：' + text +
+    '\n判断他想让你干嘛，只回 JSON：{"intent":"auto|clear|farm|retreat|focus","note":"一句回应，不超过20字"}',
+    8000,
+  );
+  const j = parseJsonLoose(out);
+  if (!j || !['auto', 'clear', 'farm', 'retreat', 'focus'].includes(j.intent)) return null;
+  return { intent: j.intent, reply: String(j.note || '').slice(0, 40) };
+}
 
 /* ============================================================
    消息入口
@@ -259,6 +881,7 @@ function note(source, code, msg) {
 function onRoomMessage(code, msg) { note('room', code, msg); }
 function onYuMessage(code, msg) { note('yu', code, msg); }
 
+/** 一轮对话：带工具的循环，最多 3 轮、总共 40 秒 */
 async function reply(source, code) {
   if (!ctx) return;
   const cfg = ctx.getLlm();
@@ -276,44 +899,89 @@ async function reply(source, code) {
   if (!transcript) return;
 
   const sys = buildSystem(cfg);
+  const scope = { source, code };
+  const deadline = Date.now() + LOOP_BUDGET_MS;
   const messages = [
     { role: 'system', content: sys },
     { role: 'user', content: '最近的聊天记录：\n' + transcript },
   ];
 
-  let text;
-  try {
-    text = await callChat(cfg, messages);
-  } catch (e) {
-    logErr('llm', e);
-    return;
+  let finalText = '';
+  for (let round = 0; round < MAX_ROUNDS; round++) {
+    if (Date.now() > deadline) break;                      // 超时：放弃循环，发已有内容
+    let resp;
+    try {
+      resp = await callChat(cfg, messages, TOOLS, deadline);
+    } catch (e) {
+      logErr('llm', e);
+      break;
+    }
+    const calls = Array.isArray(resp.tool_calls) ? resp.tool_calls : [];
+    if (!calls.length) {                                   // 没调工具：这就是最终回复
+      finalText = resp.content || '';
+      break;
+    }
+
+    messages.push({ role: 'assistant', content: resp.content || '', tool_calls: calls });
+
+    for (const tc of calls) {
+      const fn = (tc && tc.function) || {};
+      let out;
+      try {
+        let args = {};
+        try { args = JSON.parse(fn.arguments || '{}'); } catch (e) { args = {}; }
+        out = await runTool(fn.name, args, scope);
+      } catch (e) {
+        out = '工具执行失败：' + (e && e.message);
+      }
+      messages.push({
+        role: 'tool',
+        tool_call_id: tc && tc.id ? tc.id : 'call_' + round,
+        content: String(out == null ? '' : out).slice(0, 2000),
+      });
+    }
+
+    if (round === MAX_ROUNDS - 1) {
+      /* 最后一轮收走工具，逼它说一句人话 */
+      try {
+        const last = await callChat(cfg, messages, null, deadline);
+        finalText = last.content || '';
+      } catch (e) { logErr('llm-final', e); }
+    }
   }
-  text = String(text || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim();
-  if (!text) return;
-  text = text.slice(0, 500);
+
+  finalText = String(finalText || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim();
+  if (!finalText) return;                                  // 工具已经自己发过消息了，不再补
+  finalText = finalText.slice(0, 500);
 
   try {
     if (source === 'yu') {
-      ctx.sendYu(code, text);
-      logLine('assistant', text);
+      ctx.sendYu(code, finalText);
+      logLine('assistant', finalText);
     } else {
-      ctx.sendRoom(code, text);
+      ctx.sendRoom(code, finalText);
     }
   } catch (e) { logErr('send', e); }
 }
 
-/** 非流式 POST {base}/chat/completions；失败抛错由上层静默处理 */
-function callChat(cfg, messages) {
+/** 非流式 POST {base}/chat/completions；返回 { content, tool_calls }；失败抛错由上层静默处理 */
+function callChat(cfg, messages, tools, deadline) {
   const base = String(cfg.base || '').replace(/\/+$/, '');
   let u;
   try { u = new URL(base + '/chat/completions'); } catch (e) { throw new Error('llmBase 不合法: ' + base); }
   const lib = u.protocol === 'https:' ? https : http;
-  const body = JSON.stringify({
+  const payload = {
     model: cfg.model || 'deepseek-chat',
     messages,
     stream: false,
     temperature: 0.8,
-  });
+  };
+  if (Array.isArray(tools) && tools.length) {
+    payload.tools = tools;
+    payload.tool_choice = 'auto';
+  }
+  const body = JSON.stringify(payload);
+  const budget = deadline ? Math.max(1500, Math.min(TIMEOUT_MS, deadline - Date.now())) : TIMEOUT_MS;
   return new Promise((resolve, reject) => {
     const req = lib.request({
       method: 'POST',
@@ -325,7 +993,7 @@ function callChat(cfg, messages) {
         'Content-Length': Buffer.byteLength(body),
         'Authorization': 'Bearer ' + cfg.key,
       },
-      timeout: TIMEOUT_MS,
+      timeout: budget,
     }, res => {
       let data = '';
       res.on('data', c => { data += c; if (data.length > 2 * 1024 * 1024) req.destroy(); });
@@ -337,15 +1005,31 @@ function callChat(cfg, messages) {
             return reject(new Error(`LLM ${res.statusCode}: ${msg}`));
           }
           const c = j && j.choices && j.choices[0] && j.choices[0].message;
-          resolve(c && c.content || '');
+          resolve({
+            content: (c && c.content) || '',
+            tool_calls: (c && Array.isArray(c.tool_calls)) ? c.tool_calls : [],
+          });
         } catch (e) { reject(new Error('LLM 返回的不是 JSON')); }
       });
     });
-    req.on('timeout', () => { req.destroy(new Error('LLM 超时 ' + TIMEOUT_MS + 'ms')); });
+    req.on('timeout', () => { req.destroy(new Error('LLM 超时 ' + budget + 'ms')); });
     req.on('error', reject);
     req.write(body);
     req.end();
   });
 }
 
-module.exports = { install, onRoomMessage, onYuMessage };
+module.exports = {
+  install,
+  onRoomMessage,
+  onYuMessage,
+  /* 多场景支路：无 key 时各自返回本地降级结果，绝不抛错 */
+  lxWord,
+  soupAnswer,
+  survivorIntent,
+  SCENES,
+  sceneOf,
+  /* 供本地单测直接调：scope 不给就默认与鱼 0000 房 */
+  runTool: (name, args, scope) => runTool(name, args, scope),
+  TOOLS,
+};
