@@ -39,3 +39,11 @@ app/assets/nodejs-project/workspace/chatlog.jsonl
 # 主仓库根 .gitignore 有通用的 data/ 排除规则，这里显式放行这几个静态配置。
 !app/assets/nodejs-project/public/survivor/data/
 !app/assets/nodejs-project/public/survivor/data/*.json
+
+# ---------- 例外：只保留运行时目录的 .gitkeep 占位 ----------
+# 根 .gitignore 的 data/ 是任意层级匹配；这里先按精确路径全排除，再定向放行
+# 目录与 .gitkeep，绝不误放开 data/ 下的聊天记录、上传文件、房间存档。
+app/assets/nodejs-project/data/**
+!app/assets/nodejs-project/data/
+!app/assets/nodejs-project/data/**/
+!app/assets/nodejs-project/data/**/.gitkeep

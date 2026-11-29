@@ -10,6 +10,11 @@
 - 与 `clients/android/`（套壳指向线上服务器的版本）**完全独立**：这个是把服务端
   整套搬进手机跑。
 
+> **为什么之前「没上传」**：本目录在 `0b29cbe` 上传过 **v1.1 记忆层版**（32 个文件），
+> 但之后的 **v1.2 工具循环**、**v1.3 三款游戏（海龟汤 / 并肩割草 / 心有灵犀人机）
+> 与多场景 AI 适配器**一直只存在于本机工程，从未同步到仓库。本次提交补齐了这段
+> 增量、对齐到 1.3.0，并对整个目录做了彻底脱敏。
+
 > **本仓库只含源码、构建脚本、文档与脱敏后的示例 workspace。**
 > **不含任何真实记忆、真实聊天数据、密钥、APK、签名文件与大体积二进制资源。**
 > 自用版需自行放入真实记忆文件与二进制资源（见下文两节）。
@@ -94,6 +99,10 @@ cp -r nodejs-mobile/include/node            app/include/
 | APK / idsig / keystore | `build/` | 单包 74~115MB | 构建产物，绝不入库 |
 
 源码、页面、配置、游戏 `src/` 脚本、`data/*.json`、三方 `vendor/*.js` 等**纯文本文件均已收录**。
+本机工程里的 `build/`（APK / idsig / keystore / 中间产物）、`_stage/`（**旧暂存副本，
+不是最终代码，整体不入库**）、`app/include/`、`app/jniLibs/` 也一律排除；
+`app/assets/nodejs-project/data/` 只保留各子目录的 `.gitkeep` 占位以维持目录结构，
+真实聊天记录 / 上传 / 房间存档不会进仓库。
 
 ## 隐私与示例 workspace（重要）
 
@@ -124,8 +133,11 @@ bash build.sh
 ```
 
 产物：`build/happy-nav-local-1.3.apk`（含 libnode.so 约 115MB）。
-自签名（keystore 在 `build/happynav.keystore`，口令与别名见 `build.sh` 顶部的占位值，
-**请改成自己的**），只适合自己装机，不要拿去上架。
+
+自签名说明：`build.sh` 顶部的 `KS_PASS` / `KS_ALIAS` 与 `build/happynav.keystore`
+是**示例口令、别名与调试用 keystore，不是真实凭据，也不随仓库发布**（`build/`
+已在 `.gitignore` 中）。**正式发布请替换成自己的口令，并用 `keytool` 自行生成
+keystore**；这里的产物只适合自己装机，不要拿去上架。
 
 ```bash
 adb install -r build/happy-nav-local-1.3.apk
