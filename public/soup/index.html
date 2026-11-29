@@ -254,13 +254,16 @@
   .mrow button.yes{background:var(--ink);border-color:var(--ink);color:#fff;}
 
   @media (max-width:600px){
+    #join{align-items:flex-start;}
     .puzzle,.picker{padding:16px;}
     .prow{flex-direction:column;gap:8px;}
     .chips{justify-content:flex-start;}
     .ptitle{font-size:19px;}
     .surface{font-size:15px;line-height:1.95;}
-    .stage{padding:12px 12px 18px;}
+    .stage{padding:12px 12px calc(28px + env(safe-area-inset-bottom));}
     .composer{padding-left:12px;padding-right:12px;}
+    .jlink{min-height:40px;display:inline-flex;align-items:center;padding:8px 2px;}
+    .pzbar button{min-height:34px;padding:6px 12px;}
   }
 </style>
 </head>

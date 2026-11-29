@@ -441,7 +441,7 @@ html[data-lx="paper"] #fx{opacity:.72;}
   .hx-nav{padding:8px 10px;gap:7px;border-radius:13px;}
   .hx-hint{display:none;}
   .hx-title{font-size:12.5px;}
-  .hx-theme{font-size:11.5px;padding:6px 9px;}
+  .hx-theme{font-size:11.5px;padding:6px 9px;min-height:34px;}
 }
 </style>
 <style>
@@ -467,7 +467,7 @@ html[data-lx="paper"] #fx{opacity:.72;}
 .lxo-chip.on{color:#7df3c1;border-color:rgba(61,220,151,.45);background:rgba(61,220,151,.09);}
 .lxo-chip.off{color:var(--bad);border-color:rgba(255,128,128,.4);}
 .lxo-spacer{flex:1 1 auto;min-width:0;}
-.lxo-btn{border:1px solid var(--line);border-radius:10px;padding:6px 10px;
+.lxo-btn{border:1px solid var(--line);border-radius:10px;padding:7px 10px;min-height:34px;box-sizing:border-box;
   background:rgba(255,255,255,.05);font-size:11.5px;color:var(--txt);
   white-space:nowrap;transition:background .16s,transform .16s;}
 .lxo-btn:hover{background:rgba(255,255,255,.13);transform:translateY(-1px);}
@@ -574,8 +574,48 @@ html[data-lx="paper"] .lxo-msg{color:#eef2ff;}
     .hx-sheet{padding-bottom:calc(18px + env(safe-area-inset-bottom,0px));}
 }
 </style>
+<style id="gb-style">
+/* ============ 程序化氛围背景（2026-11-28，纯 CSS 渲染，不引用任何图片） ============ */
+#gb{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden;}
+#gb .bgl{position:absolute;inset:-9%;background-repeat:no-repeat;background-position:center;
+  animation:gbDrift 76s ease-in-out infinite alternate;will-change:transform;transform-origin:50% 45%;}
+#gb .bgn{position:absolute;inset:0;pointer-events:none;opacity:.05;mix-blend-mode:overlay;
+  background-repeat:repeat;background-size:140px 140px;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E");}
+@keyframes gbDrift{
+  from{transform:scale(1.02) translate3d(0,0,0);}
+  to{transform:scale(1.085) translate3d(-1.6%,-1.1%,0);}
+}
+@media (prefers-reduced-motion: reduce){ #gb .bgl{animation:none;transform:scale(1.04);} }
+
+/* 心有灵犀：竹 / 暮 / 宣纸 三套（星夜保留原样） */
+html[data-lx] #gb{background-color:#0d1620;}
+html[data-lx="bamboo"] #gb .bgl{background-image:
+  repeating-linear-gradient(94deg,rgba(255,255,255,0) 0 88px,rgba(186,224,164,.075) 88px 98px,rgba(255,255,255,0) 98px 236px),
+  repeating-linear-gradient(87deg,rgba(255,255,255,0) 0 152px,rgba(186,224,164,.055) 152px 166px,rgba(255,255,255,0) 166px 322px),
+  radial-gradient(ellipse 64px 16px at 14% 18%,rgba(150,205,135,.20),rgba(0,0,0,0) 70%),
+  radial-gradient(ellipse 52px 13px at 22% 30%,rgba(150,205,135,.16),rgba(0,0,0,0) 70%),
+  radial-gradient(ellipse 70px 16px at 32% 12%,rgba(150,205,135,.15),rgba(0,0,0,0) 70%),
+  radial-gradient(ellipse 58px 14px at 80% 24%,rgba(150,205,135,.17),rgba(0,0,0,0) 70%),
+  radial-gradient(ellipse 66px 15px at 88% 38%,rgba(150,205,135,.13),rgba(0,0,0,0) 70%),
+  radial-gradient(800px 640px at 16% -10%,rgba(84,150,105,.55),rgba(0,0,0,0) 62%),
+  linear-gradient(180deg,#173a2b,#102a21 48%,#081812);}
+html[data-lx="dusk"] #gb .bgl{background-image:
+  radial-gradient(820px 560px at 10% -10%,rgba(226,150,100,.42),rgba(0,0,0,0) 60%),
+  radial-gradient(760px 540px at 94% 4%,rgba(176,108,140,.32),rgba(0,0,0,0) 62%),
+  radial-gradient(760px 620px at 50% 118%,rgba(226,178,104,.22),rgba(0,0,0,0) 62%),
+  radial-gradient(600px 420px at 42% 40%,rgba(120,70,70,.25),rgba(0,0,0,0) 70%),
+  linear-gradient(180deg,#2c1e28,#221825 46%,#120c14);}
+html[data-lx="paper"] #gb .bgl{background-image:
+  radial-gradient(960px 600px at 12% -12%,rgba(132,186,206,.44),rgba(255,255,255,0) 60%),
+  radial-gradient(880px 560px at 92% 2%,rgba(234,192,158,.40),rgba(255,255,255,0) 62%),
+  radial-gradient(900px 620px at 46% 118%,rgba(226,236,232,.92),rgba(255,255,255,0) 66%),
+  radial-gradient(680px 420px at 60% 30%,rgba(255,255,255,.9),rgba(255,255,255,0) 70%),
+  linear-gradient(180deg,#fbfdfb,#eef5f3 50%,#e3ede9);}
+</style>
 </head>
 <body>
+<div id="gb" aria-hidden="true"><div class="bgl"></div><div class="bgn"></div></div>
 <canvas id="fx" aria-hidden="true"></canvas>
 
 <div class="app">

@@ -14,16 +14,27 @@
 // （judgeQuestion / judgeGuess）来回答和判底，仍然能完整主持一局。
 
 'use strict';
+const path = require('path');
 const core = require('../core.js');
 const cfg = require('../config.js');
 
-/* 题库模块有两种部署位置，找不到就退化成「无法确认」，不让进程崩：
- *   · 仓库 / 一体部署：<repo>/soup-content.js         → ../../soup-content.js
- *   · 分离部署：      /root/wanxiang/soup-content.js   → ../../wanxiang/soup-content.js */
+/* 题库模块路径：环境变量优先 + 两个默认位置兜底，找不到就退化成「无法确认」，不让进程崩：
+ *   1) SOUP_CONTENT_PATH（可选）：绝对路径直接用；相对路径按本文件目录解析
+ *   2) 分离部署：<root>/wanxiang/soup-content.js  → ../../wanxiang/soup-content.js
+ *   3) 一体部署：<root>/soup-content.js          → ../../soup-content.js
+ * 相对路径一律以 __dirname 为基准（不依赖 PM2 的 cwd）；逐个 require.resolve 探测。
+ * 全部失败时打印所有候选的绝对路径，返回 null 让 start() 只停用主持人场景。 */
 function loadContent() {
-  for (const p of ['../../soup-content.js', '../../wanxiang/soup-content.js']) {
-    try { return require(p); } catch {}
+  const paths = [];
+  const envPath = (process.env.SOUP_CONTENT_PATH || '').trim();
+  if (envPath) paths.push(path.resolve(__dirname, envPath));
+  paths.push(path.resolve(__dirname, '../../wanxiang/soup-content.js'));
+  paths.push(path.resolve(__dirname, '../../soup-content.js'));
+  const tried = [...new Set(paths)];
+  for (const p of tried) {
+    try { return require(require.resolve(p)); } catch {}
   }
+  core.makeLogger('soup-host')(`题库 soup-content.js 加载失败，已尝试全部候选绝对路径：\n  ${tried.join('\n  ')}`);
   return null;
 }
 const CONTENT = loadContent();

@@ -167,6 +167,8 @@ NO_CARD=1 NO_GOMOKU=1 NO_LINGXI=1 node index.js   # 只开聊天室
 | 并肩割草（驾驶） | `scenes/survivor.js` | 改数值适配器、选卡、读指令；逐帧操作在场内脚本，不经模型 |
 | 并肩割草（联机） | `scenes/survivor-coop.js` | 当房主的队友，纯本地策略，不用模型 |
 
+海龟汤主持人场景要读 `soup-content.js` 题库：默认自动探测 `../../wanxiang/soup-content.js` 与 `../../soup-content.js`，可选设 `SOUP_CONTENT_PATH`（绝对或相对路径）指定位置；都找不到时只停用主持人场景，其余场景不受影响。
+
 > **部署配置不在仓库里**：agent-bot 读的是部署机上的环境配置文件（`WORKSPACE_DIR` / `CHATLOG` / `SITE_BASE`）。这个文件不进版本库，但**必须存在** —— 丢了之后 `mood` / `remember` 会静默退化成内置默认，情绪记录就失效了。参考值见 `.env.example` 的 agent-bot 段。
 
 **记忆是怎么被写进去的**（这是它和站点的分工）：

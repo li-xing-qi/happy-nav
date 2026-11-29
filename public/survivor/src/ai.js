@@ -88,7 +88,14 @@
     + 'border-radius:7px;padding:5px 8px;color:#e8eef7;font:inherit;font-size:12px;outline:none}'
     + '#fishPanel input:focus{border-color:rgba(126,224,163,.6)}'
     + '#fishPanel .fp-tools{display:flex;gap:6px;margin-top:7px}'
-    + '#fishPanel .fp-tools button{flex:1;font-size:11.5px;color:#a9b8cc}';
+    + '#fishPanel .fp-tools button{flex:1;font-size:11.5px;color:#a9b8cc}'
+    // 手机端：小鱼面板贴底全宽，按钮抬高到可点尺寸
+    + '@media (max-width:560px){'
+    + '#fishPanel{left:8px;right:8px;bottom:8px;width:auto;max-width:none}'
+    + '#fishPanel button{min-height:30px;font-size:12px}'
+    + '#fishPanel .fp-tools button{font-size:12px}'
+    + '#fishLog{max-height:58px}'
+    + '}';
 
   var style = document.createElement('style');
   style.textContent = css;

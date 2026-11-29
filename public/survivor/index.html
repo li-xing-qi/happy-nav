@@ -2744,6 +2744,33 @@
             border-bottom: 1px dotted rgba(255,180,0,0.5);
         }
         .music-credit-item a:hover { color: #fff; }
+        @media (max-width:560px){
+            /* 开始页：整体可滚动，标题与面板不再被视口裁掉；底部预留小鱼面板的高度，避免按钮被盖住 */
+            #startScreen{overflow-y:auto;overflow-x:hidden;padding:10px 0 calc(210px + env(safe-area-inset-bottom))}
+            .start-title-wrap h1{font-size:34px;letter-spacing:4px}
+            .start-title-deco{display:none}
+            .step-stage{width:calc(100vw - 16px);max-height:none;min-height:0}
+            /* 选英雄：左右两栏在手机上改为上下堆叠，英雄网格 3 列 */
+            #step1Panel{flex-direction:column !important;gap:10px;padding:12px}
+            .hero-left-col{flex:1 1 auto;min-height:190px}
+            .hero-grid{grid-template-columns:repeat(3,1fr);gap:8px}
+            .hero-right-col{flex:0 0 auto;max-height:38vh;padding:10px 10px}
+            /* 选难度：疯狂之夜/难度/诅咒之夜三栏改为纵向排列并可滚动 */
+            .step2-layout{flex-direction:column;gap:10px;overflow-y:auto}
+            .step2-leftmost,.step2-left,.step2-right{width:100%;flex:0 0 auto}
+            .start-bottom-bar{gap:8px;padding:0 8px}
+            .start-bottom-bar .nav-group{width:100%;justify-content:center;gap:8px}
+            .start-bottom-bar .util-group{width:100%;flex-wrap:wrap;justify-content:center;gap:6px;padding-left:0;border-left:0}
+            .prev-step-btn{min-width:0;flex:1 1 120px;padding:10px 14px;font-size:14px}
+            #startGameBtn,.skin-btn,.bg-select-btn,.bg-reset-btn,.music-btn{min-width:0;flex:1 1 40%;padding:9px 10px;font-size:13px;letter-spacing:0}
+            /* 从缩放容器移出的弹层：按真实视口约束，避免超出 375 */
+            #artifactScreen,#buffScreen,#shopScreen,#gameOver,#skinScreen,#musicScreen,#langScreen{
+                max-width:calc(100vw - 20px);max-height:88vh;overflow-y:auto}
+            #artifactScreen{padding:16px 12px}
+            #shopScreen{padding:18px 14px;min-width:0;width:calc(100vw - 20px)}
+            #gameOver{padding:28px 20px;width:calc(100vw - 24px)}
+            .shop-grid{grid-template-columns:1fr}
+        }
     </style>
 </head>
 <body>
@@ -3049,5 +3076,45 @@
     <script src="src/ai.js?v=2"></script>
     <script src="src/duo.js?v=5"></script>
     <script src="src/coop.js?v=5"></script>
+
+    <!-- 手机端显示：把 1280×770 的游戏画面整体缩放到视口内。
+         不缩放时 1280 宽会把移动端布局视口撑到 828，联机弹窗和队友远控层都会按 828 排版而被裁掉。
+         但开始页/设置弹窗/奖励弹窗这些是「按视口排版」的界面，不能让它们跟着游戏画面一起缩小，
+         所以缩放时把它们从 #gameContainer 里挪到 body，保持真实尺寸。 -->
+    <script>
+    (function () {
+      var W = 1280, H = 770;
+      var OVERLAYS = ['startScreen', 'artifactScreen', 'skinScreen', 'musicScreen', 'langScreen',
+                      'pauseOverlay', 'buffScreen', 'shopScreen', 'gameOver'];
+      var lifted = false;
+      function liftOverlays() {
+        if (lifted) return;
+        lifted = true;
+        for (var i = 0; i < OVERLAYS.length; i++) {
+          var n = document.getElementById(OVERLAYS[i]);
+          if (n && n.parentNode !== document.body) document.body.appendChild(n);
+        }
+      }
+      function fitGame() {
+        var el = document.getElementById('gameContainer');
+        if (!el) return;
+        var cw = document.documentElement.clientWidth || window.innerWidth || 375;
+        var ch = document.documentElement.clientHeight || window.innerHeight || 812;
+        /* 桌面端（宽 >=1280）一律不缩放、不提升弹层；高度不够时让页面自己滚动，
+           避免 1280x720 这类「宽够高不够」的桌面窗口被误判成手机而 zoom + 挪走 9 个 overlay。 */
+        if (cw >= W) { el.style.zoom = ''; return; }
+        liftOverlays();
+        var z = Math.min((cw - 16) / W, (ch - 16) / H, 1);
+        z = Math.max(0.2, z);
+        el.style.zoom = z.toFixed(4);
+      }
+      window.addEventListener('resize', fitGame);
+      window.addEventListener('orientationchange', function () { setTimeout(fitGame, 200); });
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fitGame);
+      fitGame();
+      setTimeout(fitGame, 600);
+      setTimeout(fitGame, 1800);
+    })();
+    </script>
 </body>
 </html>

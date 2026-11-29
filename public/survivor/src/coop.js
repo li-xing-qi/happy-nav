@@ -70,7 +70,7 @@
 
   /* ================= 样式 ================= */
   var css = `
-  .coop-fab{position:fixed;right:12px;top:10px;z-index:9310;cursor:pointer;
+  .coop-fab{position:fixed;right:calc(env(safe-area-inset-right) + 12px);top:calc(env(safe-area-inset-top) + 10px);z-index:9310;cursor:pointer;
     border:1px solid rgba(255,255,255,.22);border-radius:9px;padding:6px 11px;
     background:rgba(16,22,34,.78);color:#e8eef7;font:12.5px/1.3 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
     box-shadow:0 6px 18px rgba(0,0,0,.35);backdrop-filter:blur(8px)}
@@ -109,7 +109,7 @@
   .coop-card .seg button.on{background:rgba(46,120,90,.75);color:#eafff2}
   .coop-card .hint{font-size:11px;color:#7f8da4;margin:4px 0 0;line-height:1.5}
 
-  .coop-panel{position:fixed;right:12px;top:10px;z-index:9310;width:308px;max-width:calc(100vw - 24px);
+  .coop-panel{position:fixed;right:calc(env(safe-area-inset-right) + 12px);top:calc(env(safe-area-inset-top) + 10px);z-index:9310;width:308px;max-width:calc(100vw - 24px);
     font:12.5px/1.5 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;color:#e8eef7;
     background:rgba(16,22,34,.9);border:1px solid rgba(255,255,255,.14);border-radius:12px;
     box-shadow:0 10px 30px rgba(0,0,0,.35);backdrop-filter:blur(8px);overflow:hidden}
@@ -144,16 +144,17 @@
 
   /* ---------- 队友端全屏 ---------- */
   .coop-guest{position:fixed;inset:0;z-index:9600;display:flex;flex-direction:column;background:#070b12;
-    font:13px/1.4 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;color:#e8eef7;overflow:hidden}
-  .cg-top{display:flex;align-items:center;gap:8px;padding:7px 10px;background:rgba(18,25,38,.96);
-    border-bottom:1px solid rgba(255,255,255,.1);flex:0 0 auto}
+    font:13px/1.4 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;color:#e8eef7;overflow:hidden;overflow:clip}
+  .cg-top{display:flex;align-items:center;gap:8px;
+    padding:calc(env(safe-area-inset-top) + 7px) max(10px,env(safe-area-inset-right)) 7px max(10px,env(safe-area-inset-left));
+    background:rgba(18,25,38,.96);border-bottom:1px solid rgba(255,255,255,.1);flex:0 0 auto}
   .cg-top .dot{width:8px;height:8px;border-radius:50%;background:#7ee0a3;flex:0 0 auto}
   .cg-top .dot.off{background:#e07070}
   .cg-top .room{font-weight:700;letter-spacing:2px;color:#c8f2d8}
   .cg-top .who{color:#9fb0c8;font-size:12px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .cg-top .sp{flex:1}
   .cg-top button{cursor:pointer;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);
-    color:#dfe8f5;border-radius:7px;padding:4px 9px;font:12px/1.2 inherit}
+    color:#dfe8f5;border-radius:7px;padding:4px 9px;font:12px/1.2 inherit;white-space:nowrap;flex:0 0 auto}
   .cg-top button:hover{background:rgba(255,255,255,.13)}
   .cg-stage{position:relative;flex:1;min-height:0;background:#000}
   .cg-stage canvas{display:block;width:100%;height:100%}
@@ -173,7 +174,8 @@
     color:#dff5e8;border-radius:9px;padding:8px 11px;font:12.5px/1.35 inherit;min-width:110px;max-width:48%}
   .cg-buffs button:hover{background:rgba(40,78,60,.98)}
   .cg-buffs button:disabled{opacity:.45;cursor:default}
-  .cg-bottom{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;padding:10px 12px 14px;
+  .cg-bottom{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;
+    padding:10px 12px calc(env(safe-area-inset-bottom) + 14px);
     background:rgba(18,25,38,.96);border-top:1px solid rgba(255,255,255,.08);flex:0 0 auto}
   .cg-pad{display:grid;grid-template-columns:repeat(3,50px);grid-template-rows:repeat(3,50px);gap:5px;flex:0 0 auto}
   .cg-pad button{border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.07);color:#dbe7f5;
@@ -233,7 +235,10 @@
     .cg-pad{grid-template-columns:repeat(3,44px);grid-template-rows:repeat(3,44px)}
     .cg-skills button{font-size:13px;padding:8px 2px 6px}
     .cg-hp{width:140px}
-    .cg-bottom{padding:8px 8px 12px;gap:7px}
+    .cg-top{gap:6px}
+    .cg-top .who{font-size:11px}
+    .cg-top button{padding:4px 6px;font-size:11px;min-height:32px}
+    .cg-bottom{padding:8px 8px calc(env(safe-area-inset-bottom) + 10px);gap:7px}
   }
   `;
 
@@ -1188,7 +1193,9 @@
       if (badge) { badge.textContent = '0'; badge.style.display = 'none'; }
       var list = $('cgChatList');
       if (list) list.scrollTop = list.scrollHeight;
-      setTimeout(function () { try { $('cgChatInput').focus(); } catch (e) {} }, 60);
+      // preventScroll：聊天面板从右侧滑入时输入框还在屏外，若让浏览器自动滚动
+      // 会把这个 overflow 容器整体向左滚走（顶栏/画面/方向键全部被挤出屏幕）。
+      setTimeout(function () { try { $('cgChatInput').focus({ preventScroll: true }); } catch (e) { try { $('cgChatInput').focus(); } catch (e2) {} } }, 60);
     }
   }
 
