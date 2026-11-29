@@ -199,7 +199,14 @@
             const _coopMate = window.__coopHero2;
             const _camPX = (hero.x + ((_coopMate && _coopMate.alive) ? _coopMate.x : hero.x)) / 2;
             const _camPY = (hero.y + ((_coopMate && _coopMate.alive) ? _coopMate.y : hero.y)) / 2;
-            camX = Math.max(0, Math.min(MAP_WIDTH - WIDTH, _camPX - WIDTH / 2));
+            if (window.__svMobileCam) {
+                // 手机竖屏：画面左右被裁切，主角必须固定在可视区水平中心。
+                // 因此水平方向不再夹地图边界，走到地图边缘时地图外显示深色底。
+                // 联机时竖屏可视宽度较窄，优先保证「自己的角色」在画面内。
+                camX = hero.x - WIDTH / 2;
+            } else {
+                camX = Math.max(0, Math.min(MAP_WIDTH - WIDTH, _camPX - WIDTH / 2));
+            }
             camY = Math.max(0, Math.min(MAP_HEIGHT - HEIGHT, _camPY - HEIGHT / 2));
 
             // ===== 世界空间绘制（应用相机偏移） =====

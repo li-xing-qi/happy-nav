@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
@@ -3076,14 +3076,17 @@
     <script src="src/ai.js?v=2"></script>
     <script src="src/duo.js?v=5"></script>
     <script src="src/coop.js?v=5"></script>
+    <!-- 手机端专用界面：竖屏裁切画面 + 真实尺寸 HUD + 摇杆/技能键 + 内嵌联机卡片（桌面端不启用） -->
+    <script src="src/mobile.js?v=6"></script>
 
-    <!-- 手机端显示：把 1280×770 的游戏画面整体缩放到视口内。
-         不缩放时 1280 宽会把移动端布局视口撑到 828，联机弹窗和队友远控层都会按 828 排版而被裁掉。
-         但开始页/设置弹窗/奖励弹窗这些是「按视口排版」的界面，不能让它们跟着游戏画面一起缩小，
-         所以缩放时把它们从 #gameContainer 里挪到 body，保持真实尺寸。 -->
+    <!-- 窄屏但非触摸设备（如缩窄的桌面窗口）的兜底：把 1280×770 画面整体缩放到视口内。
+         触摸手机走上面的 mobile.js，不再使用这里的缩放方案。 -->
     <script>
     (function () {
       var W = 1280, H = 770;
+      var touchable = (navigator.maxTouchPoints > 0) || ('ontouchstart' in window);
+      var narrow = window.matchMedia && window.matchMedia('(max-width: 900px)').matches;
+      if (touchable && narrow) return;   // 手机端由 mobile.js 接管
       var OVERLAYS = ['startScreen', 'artifactScreen', 'skinScreen', 'musicScreen', 'langScreen',
                       'pauseOverlay', 'buffScreen', 'shopScreen', 'gameOver'];
       var lifted = false;
