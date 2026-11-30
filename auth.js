@@ -721,6 +721,23 @@ module.exports = function createAuth(ctx) {
         return json(res, { ok: true, uid, name: target.name, newPass });
       }
 
+      /* ---------- 修改密码（管理员指定新密码；「重置为 ID」仍是快捷操作） ---------- */
+      if (p === '/api/admin/users/setpass') {
+        if (method !== 'POST') return json(res, { error: '只支持 POST' });
+        const b = await readBody(req);
+        const uid = String(b.uid || '');
+        const target = accounts[uid];
+        if (!target) return json(res, { error: '没有这个账号' });
+        const np = String(b.pass == null ? '' : b.pass);
+        if (np.length < PASS_MIN) return json(res, { error: '新密码至少 ' + PASS_MIN + ' 位' });
+        if (np.length > PASS_MAX) return json(res, { error: '新密码最长 ' + PASS_MAX + ' 位' });
+        target.pass = hashPass(np);
+        saveAccounts();
+        /* 改别人的密码就踢掉他的旧会话；管理员改自己时保留当前会话，避免刚改完把自己踢下线 */
+        if (uid !== acc.uid) killSessionsOf(uid);
+        return json(res, { ok: true, uid, name: target.name });
+      }
+
       /* ---------- 功能权限：只认白名单键 yu / chat / games ---------- */
       if (p === '/api/admin/users/perms') {
         if (method !== 'POST') return json(res, { error: '只支持 POST' });

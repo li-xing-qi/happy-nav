@@ -179,7 +179,7 @@ header{flex:0 0 auto;display:flex;align-items:center;gap:10px;padding:11px 16px;
   font-size:13.5px;font-weight:600;padding:0 17px;transition:opacity .15s,transform .1s;}
 #send:hover{opacity:.92}#send:active{transform:scale(.98)}#send:disabled{opacity:.4;cursor:default;}
 .composer.typing #send{display:block;}
-.composer.typing #emojiBtn,.composer.typing #plusBtn{display:none;}
+.composer.typing #plusBtn{display:none;}
 @media(max-width:400px){.cbtn{width:35px;height:35px;}#send{padding:0 14px;}}
 @media(min-width:861px){.composer{--pad:max(16px,calc((100% - 900px)/2));}}
 /* 表情 / 加号面板：贴在输入行下方，把消息区顶上去，不盖住对话 */
@@ -196,10 +196,8 @@ header{flex:0 0 auto;display:flex;align-items:center;gap:10px;padding:11px 16px;
 .panel-x{flex:0 0 auto;border:0;background:none;color:var(--ink3);font-size:14px;padding:2px 6px;}
 .face-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(48px,1fr));gap:3px;}
 .face-grid button{aspect-ratio:1;padding:2px;border:1px solid transparent;border-radius:10px;background:none;
-  display:grid;place-items:center;transition:background .12s,transform .12s;}
+  display:grid;place-items:center;transition:background .12s,transform .12s;font-size:26px;line-height:1;}
 .face-grid button:hover{background:var(--paper);border-color:var(--line);transform:translateY(-1px);}
-.face-grid button.busy{opacity:.35;pointer-events:none;}
-.face-grid img{width:100%;height:100%;object-fit:contain;pointer-events:none;}
 .stk-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(74px,1fr));gap:8px;}
 .stk-grid button{border:1px solid var(--line);background:var(--paper);padding:0;border-radius:10px;
   height:74px;overflow:hidden;display:grid;place-items:center;transition:transform .14s;}
@@ -648,7 +646,7 @@ var YELLOW=[
  ['❤️','爱心'],['💔','心碎'],['🎉','庆祝'],['🌹','玫瑰'],['🥀','凋谢'],['🍉','西瓜'],['☕','咖啡'],['🍰','蛋糕'],
  ['🍺','啤酒'],['🐟','摸鱼'],['💤','睡了'],['🌙','晚安'],['☀️','早安'],['🧧','红包'],['💣','炸弹'],['✅','收到']
 ];
-/* 颜文字已经下线：只保留图片表情（见下方 faceCanvas），不再插入文字。 */
+/* 颜文字已经下线；黄脸表情是插入输入框的字符，图片表情走「收藏」。 */
 
 /* ---------------- 状态 ---------------- */
 var PID=ls('yu_pid','');
@@ -656,7 +654,7 @@ if(!PID){PID='yu'+Math.random().toString(36).slice(2)+Date.now().toString(36);sa
 var PROFILE=ls('yu_profile',{name:'',avatar:'🐟',bubble:'',fontSize:0});
 var CODE='',SEAT=-1,ME=null,PEER=null,MEMBERS=[],STICKERS=[];
 var lastId=0,seen={},es=null,pollT=null,pingT=null,MAX_UP=10*1048576,atBottom=true;
-var PANEL='',FACE_TAB='face',FACE_BUSY=false,FACE_CV={},FACE_DATA={},FACE_URL={};
+var PANEL='',FACE_TAB='face';
 var theme=ls('yu_theme','')|| (localStorage.getItem('wnav_bg')||'white');
 if(['white','sky','sea','warm'].indexOf(theme)<0)theme='white';
 
@@ -892,7 +890,19 @@ function ingest(m){
 }
 function linkify(s){return esc(s).replace(/(https?:\/\/[^\s<]+)/g,'<a href="$1" target="_blank" rel="noopener">$1</a>');}
 
-/* 新输入区不再往输入框里插文字表情：表情一律按图片消息发出去。 */
+/* 黄脸表情是字符：点一下插到输入框光标处，和文字混排一起发出去；
+   图片表情包（收藏）才是贴纸消息，点了直接发一张图。 */
+function insertAtCursor(text){
+  var el=$('inp');
+  if(!el)return;
+  var s=(el.selectionStart==null?el.value.length:el.selectionStart);
+  var e=(el.selectionEnd==null?s:el.selectionEnd);
+  el.value=el.value.slice(0,s)+text+el.value.slice(e);
+  var pos=s+text.length;
+  el.selectionStart=el.selectionEnd=pos;
+  el.focus();
+  autoGrow();
+}
 async function send(obj){
   obj.code=CODE;obj.pid=PID;
   try{
@@ -919,13 +929,9 @@ function autoGrow(){
   var has=!!inp.value.trim();
   $('send').disabled=!has;
   $('composer').classList.toggle('typing',has);
-  /* 一开始打字就把表情/加号面板收起，别挡着消息（微信也是这个手感） */
-  if(has&&PANEL)closePanel();
 }
 inp.addEventListener('input',autoGrow);
 inp.addEventListener('keydown',function(e){if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();sendText();}});
-/* 点输入框才出表情面板：老板明确要求「点击输入框之后才出现」 */
-inp.addEventListener('click',function(){if(!PANEL)openPanel('face');});
 $('send').onclick=sendText;
 async function sendText(){
   var t=inp.value.replace(/\s+$/,'');if(!t.trim())return;
@@ -968,25 +974,10 @@ document.addEventListener('paste',function(e){
 });});
 
 /* ---------------- 表情 / 加号面板 ----------------
-   表情全部走图片：面板里看到的是把 emoji 画进 canvas 得到的 PNG，
-   点一下先上传（复用 /api/yu/upload）再以 sticker 消息发出去，
-   这样对话流里就是一张图，而不是往输入框塞字符。
-   加号面板只做两件事：发图片、发文件，同样复用原有上传通道。 */
-function faceCanvas(ch){
-  if(FACE_CV[ch])return FACE_CV[ch];
-  var c=document.createElement('canvas');c.width=240;c.height=240;
-  var g=c.getContext('2d');
-  g.textAlign='center';g.textBaseline='middle';
-  g.font='188px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji","Segoe UI Symbol",sans-serif';
-  g.fillText(ch,120,124);
-  FACE_CV[ch]=c;return c;
-}
-function facePreview(ch){
-  if(!FACE_DATA[ch]){
-    try{FACE_DATA[ch]=faceCanvas(ch).toDataURL('image/png');}catch(e){FACE_DATA[ch]='';}
-  }
-  return FACE_DATA[ch];
-}
+   表情面板（笑脸图标打开，点输入框不会自动弹）：
+     · 表情 = 黄脸 emoji 字符，点一下插到输入框光标处，和文字一起发；
+     · 收藏 = 图片表情包，点一下直接以 sticker 图片消息发出去。
+   加号面板只做两件事：发图片、发文件，复用原有上传通道。 */
 function openPanel(kind){
   PANEL=(kind==='plus')?'plus':'face';
   $('panel').classList.remove('hidden');
@@ -1018,14 +1009,13 @@ function drawPanel(){
   if(FACE_TAB==='face'){
     var html='';
     for(var i=0;i<YELLOW.length;i++){
-      var src=facePreview(YELLOW[i][0]);
       html+='<button data-i="'+i+'" title="'+esc(YELLOW[i][1])+'" aria-label="'+esc(YELLOW[i][1])+'">'+
-        (src?'<img src="'+src+'" alt="">':YELLOW[i][0])+'</button>';
+        '<span class="em">'+YELLOW[i][0]+'</span></button>';
     }
     body.innerHTML='<div class="face-grid">'+html+'</div>'+
-      '<div class="panel-tip">点一下直接发出去，图片会像普通消息一样留在对话里。</div>';
+      '<div class="panel-tip">点一下插到输入框里，可以和文字一起发出去。</div>';
     body.querySelectorAll('button[data-i]').forEach(function(el){
-      el.onclick=function(){sendFace(+el.dataset.i,el);};
+      el.onclick=function(){insertAtCursor(YELLOW[+el.dataset.i][0]);};
     });
   }else{
     body.innerHTML='<div class="stk-grid">'+STICKERS.map(function(u){
@@ -1037,27 +1027,6 @@ function drawPanel(){
     });
     $('addStk').onclick=function(){$('stkFile').click();};
   }
-}
-async function sendFace(i,btn){
-  var x=YELLOW[i];
-  if(!x||FACE_BUSY)return;
-  FACE_BUSY=true;if(btn)btn.classList.add('busy');
-  try{
-    var url=FACE_URL[i];
-    if(!url){
-      var f=await new Promise(function(res,rej){
-        faceCanvas(x[0]).toBlob(function(b){
-          if(!b){rej(new Error('canvas'));return;}
-          res(new File([b],'表情-'+x[1]+'.png',{type:'image/png'}));
-        },'image/png');
-      });
-      var r=await upload(f,'img');
-      if(!r)return;
-      url=FACE_URL[i]=r.url;
-    }
-    await send({type:'sticker',url:url});
-  }catch(e){toast('表情发不出去，检查一下网络');}
-  finally{FACE_BUSY=false;if(btn)btn.classList.remove('busy');}
 }
 $('emojiBtn').onclick=function(){PANEL==='face'?closePanel():openPanel('face');};
 $('plusBtn').onclick=function(){PANEL==='plus'?closePanel():openPanel('plus');};

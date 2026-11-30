@@ -194,11 +194,16 @@
     }
     h+='</div></div>';
 
-    h+='<div class="psec"><div class="ptitle">重置密码</div><div class="pbody">';
-    h+='<button type="button" class="btn ghost sm" data-p="reset">重置密码</button>';
-    h+='<span class="pnote">重置成这个账号的 ID：<b class="mono-inline">'+esc(u.uid)+'</b></span>';
+    /* 密码管理：修改密码为主操作，重置为 ID 保留为快捷操作 */
+    h+='<div class="psec"><div class="ptitle">密码管理</div>';
+    h+='<div class="pbody"><input class="f" data-newpass maxlength="64" placeholder="输入新密码（至少 4 位）" style="flex:1 1 180px;margin-top:0">';
+    h+='<button type="button" class="btn sm" data-p="setpass">修改密码</button><span class="pmsg" data-setmsg></span></div>';
+    h+='<div class="pbody" style="margin-top:10px">';
+    h+='<button type="button" class="btn ghost sm" data-p="reset">快捷重置为 ID</button>';
+    h+='<span class="pnote">把密码重置成 <b class="mono-inline">'+esc(u.uid)+'</b>，适合口头转达</span>';
+    h+='</div>';
     h+='<div class="passout hidden" data-out></div>';
-    h+='</div></div>';
+    h+='</div>';
 
     h+='<div class="psec"><div class="ptitle">权限管理</div><div class="pbody chks">';
     PERM_LABELS.forEach(function(it){
@@ -253,6 +258,22 @@
       if(r.error){alert(r.error);return;}
       msg('msg','已'+word+' '+u.name);
       load();
+    };
+
+    var pb=pr.querySelector('[data-p="setpass"]');
+    if(pb)pb.onclick=async function(){
+      var inp=pr.querySelector('[data-newpass]');
+      var np=inp?inp.value:'';
+      if(np.length<4){pmsg(pr,'新密码至少 4 位',1);return;}
+      if(!confirm('把「'+u.name+'」（'+u.uid+'）的密码改成新密码？改完旧密码立刻失效。'))return;
+      pb.disabled=true;
+      var r=await call('/api/admin/users/setpass',{uid:u.uid,pass:np});
+      pb.disabled=false;
+      if(!r)return;
+      if(r.error){pmsg(pr,r.error,1);return;}
+      inp.value='';
+      pmsg(pr,'已修改，旧密码已失效',0);
+      setTimeout(function(){pmsg(pr,'');},2500);
     };
 
     var rb=pr.querySelector('[data-p="reset"]');
