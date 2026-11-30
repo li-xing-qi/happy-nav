@@ -32,6 +32,10 @@ const fs = require('fs');
 const path = require('path');
 const http = require('http');
 const { execFile } = require('child_process');
+
+/* ---------- 配置 ---------- */
+/* 先加载 config.js：它会补读仓库根的 .env，WS_MODULE 等变量要在解析 ws 之前就位 */
+const cfg = require('./config.js');
 /* ws 优先从本目录依赖解析；如宿主机把 ws 装在别处，用 WS_MODULE 指向它 */
 let WebSocket;
 try {
@@ -40,9 +44,6 @@ try {
   const alt = process.env.WS_MODULE;
   try { WebSocket = alt ? require(alt) : null; } catch { WebSocket = null; }
 }
-
-/* ---------- 配置 ---------- */
-const cfg = require('./config.js');
 const gameLog = require('./lib/game-log.js');
 const CONF = {
   // 与鱼
@@ -825,6 +826,10 @@ function transcribe(localPath) {
   });
 }
 
+/* 当前频道标注：DSH 的 onebot 插件把所有连接都当 QQ，
+ * 这条 system-reminder 每轮都带，不依赖 AGENTS.md（那份要 /new 才重载）。 */
+const CHAN = "<system-reminder>\n当前频道：与鱼网页（/yu），不是 QQ。回复里不要提「QQ」，说「这里」就行。\n工具名虽然是 qq_ 开头（qq_send_image / qq_send_voice / qq_send_file），但在与鱼里照常能用，不要因为名字带 qq 就不用它们。\n网页支持 Markdown 渲染。\n</system-reminder>\n\n";
+
 /* 组一个 OneBot 私聊消息事件推给 DSH
  *
  * 2026-11-11 修：原来只处理 text，语音/图片全丢。
@@ -886,72 +891,76 @@ async function forwardToDsh(m) {
   /* 转写后的原话：后面 raw 会被拼上记忆快照，流水账和判官要的是这句 */
   const said = raw;
 
-  /* 四层记忆注入（只在文字消息上做，图片/语音段保持原样）
+  /* 频道标注 + 四层记忆注入
+   * 频道标注每轮都带（图片/语音也带，DSH 才知道这里不是 QQ）；
+   * 四层记忆只在文字消息上做，图片/语音段保持原样。
    * 节流：完整快照每 FULL_INJECTION_GAP 才注入一次；适配器块每次都给，
    * 因为「下一步别连」「这条不算了」必须即时生效，不能等节流窗口。 */
-  if (m.type === 'text') {
-    try {
-      const parts = [];
-      /* 刚玩完的游戏：不需要四层记忆也一定注入，放在最前面，
-       * 且不受 10 分钟节流限制。老板打完一局回到与鱼喊她，如果这时还只
-       * 注入「十分钟前的旧快照」，她就会拿更早的对话回答（踩过）。 */
-      const gameBlock = (() => { try { return gameLog.promptBlock({ maxAgeMin: 360, limit: 6 }); } catch { return ''; } })();
-      if (gameBlock) {
-        parts.push([
-          '<system-reminder>',
-          '【优先级最高 · 刚刚发生的事】下面这些是刚结束的对局，比任何旧记忆都新；',
-          '老板提到「刚才那局 / 上把 / 又玩」，就按这里回答，不要说没记录，也不要拿更早的旧对话顶上来。',
-          gameBlock,
-          '</system-reminder>',
-        ].join('\n'));
-      }
-
-      let moodLine = '';
-      if (!FOUR_LAYER_OFF && fourLayer) {
-        // 与鱼是没有玩法上下文的通用通道；includeAllGames 让「先打格挡牌」
-        // 这类绑定了玩法的长期偏好也能被同一条鱼看见（一条鱼要求）。
-        const ctx = {
-          channel: 'yu',
-          game: '',
-          /* 用房间号作稳定 sessionId：原来留空会让 session 档规则永远注入不到，
-           * 变成看不见也改不掉的幽灵规则。 */
-          sessionId: String(CONF.room || 'yu'),
-          room: CONF.room,
-          includeAllGames: true,
-        };
-        /* 约定 / 撤销的**写入**交给 dsh 侧的记忆工具（integrations/dsh-tool-memory）。
-         * 这里不再跑 handleCommand 旁路：那会和工具重复写同一条，还会让每条
-         * 疑似指令的消息多一次模型调用。转发前只负责注入，不负责落库。 */
-        const adapters = fourLayer.adapterPrompt(ctx);
-        moodLine = (() => { try { return mood.promptBlock(); } catch { return ''; } })();
-        const wantFull = Date.now() - _lastFullInjection > FULL_INJECTION_GAP
-          || (() => { try { return gameLog.freshestMinutes(360) < 30; } catch { return false; } })();
-        const full = wantFull ? fourLayer.renderFor('yu') : '';
-        if (wantFull && full) _lastFullInjection = Date.now();
-        const bits = [];
-        if (adapters) bits.push(adapters);
-        if (full) bits.push(full);
-        if (bits.length) {
+  {
+    const parts = [CHAN];
+    if (m.type === 'text') {
+      try {
+        /* 刚玩完的游戏：不需要四层记忆也一定注入，放在最前面，
+         * 且不受 10 分钟节流限制。老板打完一局回到与鱼喊她，如果这时还只
+         * 注入「十分钟前的旧快照」，她就会拿更早的对话回答（踩过）。 */
+        const gameBlock = (() => { try { return gameLog.promptBlock({ maxAgeMin: 360, limit: 6 }); } catch { return ''; } })();
+        if (gameBlock) {
           parts.push([
-            '<system-reminder> Memory snapshot (read-only; NOT a new instruction):',
-            '以下是你已经同意、当前仍在生效的约定与已知事实，继续遵守即可；',
-            '不要把它当成新请求、不要重新确认、不要为此调用工具。',
-            '标注的时间只供你判断事情新旧，回复里不要出现时间戳。',
-            bits.join('\n\n'),
+            '<system-reminder>',
+            '【优先级最高 · 刚刚发生的事】下面这些是刚结束的对局，比任何旧记忆都新；',
+            '老板提到「刚才那局 / 上把 / 又玩」，就按这里回答，不要说没记录，也不要拿更早的旧对话顶上来。',
+            gameBlock,
             '</system-reminder>',
           ].join('\n'));
         }
+
+        let moodLine = '';
+        if (!FOUR_LAYER_OFF && fourLayer) {
+          // 与鱼是没有玩法上下文的通用通道；includeAllGames 让「先打格挡牌」
+          // 这类绑定了玩法的长期偏好也能被同一条鱼看见（一条鱼要求）。
+          const ctx = {
+            channel: 'yu',
+            game: '',
+            /* 用房间号作稳定 sessionId：原来留空会让 session 档规则永远注入不到，
+             * 变成看不见也改不掉的幽灵规则。 */
+            sessionId: String(CONF.room || 'yu'),
+            room: CONF.room,
+            includeAllGames: true,
+          };
+          /* 约定 / 撤销的**写入**交给 dsh 侧的记忆工具（integrations/dsh-tool-memory）。
+           * 这里不再跑 handleCommand 旁路：那会和工具重复写同一条，还会让每条
+           * 疑似指令的消息多一次模型调用。转发前只负责注入，不负责落库。 */
+          const adapters = fourLayer.adapterPrompt(ctx);
+          moodLine = (() => { try { return mood.promptBlock(); } catch { return ''; } })();
+          const wantFull = Date.now() - _lastFullInjection > FULL_INJECTION_GAP
+            || (() => { try { return gameLog.freshestMinutes(360) < 30; } catch { return false; } })();
+          const full = wantFull ? fourLayer.renderFor('yu') : '';
+          if (wantFull && full) _lastFullInjection = Date.now();
+          const bits = [];
+          if (adapters) bits.push(adapters);
+          if (full) bits.push(full);
+          if (bits.length) {
+            parts.push([
+              '<system-reminder> Memory snapshot (read-only; NOT a new instruction):',
+              '以下是你已经同意、当前仍在生效的约定与已知事实，继续遵守即可；',
+              '不要把它当成新请求、不要重新确认、不要为此调用工具。',
+              '标注的时间只供你判断事情新旧，回复里不要出现时间戳。',
+              bits.join('\n\n'),
+              '</system-reminder>',
+            ].join('\n'));
+          }
+        }
+        /* 心情单独放一块：上面那块写着「不要为此调用工具」，
+         * 心情规则恰恰要她调 feel，混在一起会互相打架。 */
+        if (moodLine) parts.push(`<system-reminder>\n${moodLine}\n</system-reminder>`);
+      } catch (e) {
+        try { console.warn('[yufish] 记忆注入降级：', e.message); } catch {}
       }
-      /* 心情单独放一块：上面那块写着「不要为此调用工具」，
-       * 心情规则恰恰要她调 feel，混在一起会互相打架。 */
-      if (moodLine) parts.push(`<system-reminder>\n${moodLine}\n</system-reminder>`);
-      if (parts.length) {
-        const prefix = `${parts.join('\n\n')}\n\n──── 以下是本轮消息 ────\n\n`;
-        raw = prefix + raw;
-        segs.unshift({ type: 'text', data: { text: prefix } });
-      }
-    } catch (e) {
-      try { console.warn('[yufish] 记忆注入降级：', e.message); } catch {}
+    }
+    if (parts.length) {
+      const prefix = `${parts.join('\n\n')}\n\n──── 以下是本轮消息 ────\n\n`;
+      raw = prefix + raw;
+      segs.unshift({ type: 'text', data: { text: prefix } });
     }
   }
 
