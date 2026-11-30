@@ -239,9 +239,15 @@ function reset(patch = {}) {
    *   ② 断言原来写成 `hasTools === hasMood`，于是「两边都没有」也算绿，
    *      结果灵犀那条通道漏接被写成了「通过」。假绿比没测更糟。
    * 现在改成显式名单：名单内的必须两个都有，名单外的必须显式列在排除表里并写原因。 */
-  const MOOD_SCENES = ['chat', 'gomoku', 'card'];
-  /* 灵犀不收：它每轮只让模型回一个词（maxTokens 20），塞 12 行心情进去既没地方放也没有工具循环 */
-  const MOOD_EXCLUDED = { lingxi: '每轮只回一个词，没有工具循环' };
+  const MOOD_SCENES = ['chat', 'gomoku', 'card', 'soup', 'survivor'];
+  /* 灵犀不收：它每轮只让模型回一个词（maxTokens 20），塞 12 行心情进去既没地方放也没有工具循环
+   * 海龟汤主持人 / 割草联机队友也不收：前者只做判定和固定台词，后者纯本地策略不调模型，
+   * 两者都没有「让语气随心情变」的自由生成面。 */
+  const MOOD_EXCLUDED = {
+    lingxi: '每轮只回一个词，没有工具循环',
+    'soup-host': '只做是/否判定与固定主持台词，没有自由对话面；判定还需保持稳定',
+    'survivor-coop': '纯本地策略，不调用模型，只有固定招呼语',
+  };
   for (const name of MOOD_SCENES) {
     const src = fs.readFileSync(path.join(__dirname, 'scenes', `${name}.js`), 'utf8');
     const hasTools = /chatWithMemoryTools\(|llmWithTools\(/.test(src);
@@ -261,6 +267,51 @@ function reset(patch = {}) {
   }
   const yufishSrc = fs.readFileSync(path.join(__dirname, 'yufish.js'), 'utf8');
   ok(/mood\.promptBlock\(\)/.test(yufishSrc), 'yufish.js：与鱼通道也注入了心情');
+
+  console.log('\n[case] 运行时：心情块确实进了实际请求（不只是源码里有调用）');
+  /* 光看源码正则会假绿：函数写好了但没被调用、或 system 拼错位置，都测不出来。
+   * 这里把 core.llmRaw / fetch 换成本地桩，直接走场景自己的提问 / 思考函数，
+   * 看「真正发给模型的那条 system」里有没有当前数值、心情和 feel 工具。 */
+  reset({ affinity: 62, mood: { label: '开心', at: Date.now() } });
+  process.env.LLM_API_KEY = 'verify-no-network';   // 必须在 require 场景前设置：HAS_LLM 在加载时算
+  const coreForTest = require('./core.js');
+  const soupScene = require('./scenes/soup.js');
+  const survivorScene = require('./scenes/survivor.js');
+  const realRaw = coreForTest.llmRaw;
+  const realFetch = global.fetch;
+  const calls = [];
+  coreForTest.llmRaw = async (messages, opts) => {
+    calls.push({ messages, opts });
+    return { content: calls.length === 1
+      ? '汤底和声音有关吗？'
+      : '{"intent":"","intentMs":15000,"patch":{},"note":"","say":""}' };
+  };
+  global.fetch = async () => ({ json: async () => ({}) });
+  try {
+    const q = await soupScene.__test.nextQuestion({ puzzle: { surface: '测试汤面' }, qa: [] });
+    ok(q === '汤底和声音有关吗？', '海龟汤：提问真的走了模型（不是本地兜底阶梯）', q);
+    const soupCall = calls[0] || {};
+    const soupSys = String((soupCall.messages && soupCall.messages[0] && soupCall.messages[0].content) || '');
+    ok(/亲密度 62\/100/.test(soupSys) && /心情：开心/.test(soupSys),
+      '海龟汤：实际请求的 system 带当前数值和心情');
+    ok(Array.isArray(soupCall.opts && soupCall.opts.tools)
+      && soupCall.opts.tools.some((t) => t.function && t.function.name === 'feel'),
+      '海龟汤：实际请求带 feel 工具');
+
+    await survivorScene.__test.think({
+      wave: 3, hp: 40, maxHp: 60, enemies: 5, elites: 1, pickups: 2, state: '战斗中',
+    }, true);
+    const survCall = calls[1] || {};
+    const survSys = String((survCall.messages && survCall.messages[0] && survCall.messages[0].content) || '');
+    ok(/亲密度 62\/100/.test(survSys) && /心情：开心/.test(survSys),
+      '并肩割草：实际请求的 system 带当前数值和心情');
+    ok(Array.isArray(survCall.opts && survCall.opts.tools)
+      && survCall.opts.tools.some((t) => t.function && t.function.name === 'feel'),
+      '并肩割草：实际请求带 feel 工具');
+  } finally {
+    coreForTest.llmRaw = realRaw;
+    global.fetch = realFetch;
+  }
 
   console.log('\n[case] 每日闸门：一天最多涨 15 点（代码侧，不靠提示词）');
   /* 提示词里的「一天 8~15」是软约束：判官不听话时一天能刷 40+，一周满级，

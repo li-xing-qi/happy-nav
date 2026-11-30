@@ -14,9 +14,11 @@
 const core = require('../core.js');
 const cfg = require('../config.js');
 const gameLog = require('../lib/game-log.js');
+const mood = require('../lib/mood.js');
+const { chatWithMemoryTools, makeMemoryCtx } = require('../lib/agent-tools.js');
 
 const log = core.makeLogger('soup');
-const { persona, llm, endMemorySession } = core;
+const { persona, endMemorySession } = core;
 
 const BASE = cfg.siteBase;
 const PID = cfg.bots.soup.pid;
@@ -153,30 +155,43 @@ function qaText(st) {
   return rows.length ? rows.join('\n') : '（还没人提问）';
 }
 
+/* 记忆工具的上下文：海龟汤和棋牌一样，允许她自己记心情 / 记规矩。
+ * sessionId 用房间号，局终 endMemorySession 用的也是它。 */
+function memCtx() {
+  return makeMemoryCtx(core, { channel: 'game', game: 'soup', sessionId: CODE, room: CODE, log });
+}
+
+/* 提问用的 system：persona 后面紧跟心情块（和聊天室/棋牌同一套约定），
+ * 让提问的语气真的随亲密度和心情走，而不是只走一遍检查。 */
+function askPrompt(st) {
+  const surface = st.puzzle ? st.puzzle.surface : '';
+  return [
+    persona(),
+    '---',
+    mood.promptBlock(),
+    '这一轮如果你心里有变化，先调 feel 把它记下来；和老板玩海龟汤也算，不用等大事。',
+    '你在和老板玩海龟汤。老板是主持人，知道汤底；你是参与者，只能提问。',
+    '你只能问能用「是 / 不是 / 部分是 / 不重要 / 无法确认」回答的问题，一次只问一件事。',
+    '不要问「汤底是什么」，不要要求直接公布答案，不要重复已经问过的问题。',
+    '',
+    '汤面：' + surface,
+    '',
+    '已有的问答：',
+    qaText(st),
+    '',
+    '请只输出一个简短的中文问题，20 字以内，以「？」结尾。',
+  ].join('\n');
+}
+
 async function nextQuestion(st) {
   const asked = new Set((st.qa || []).map((q) => String(q.text || '').trim()));
-  const surface = st.puzzle ? st.puzzle.surface : '';
 
   if (HAS_LLM && llmFails < 3) {
     try {
-      const sys = [
-        persona(),
-        '---',
-        '你在和老板玩海龟汤。老板是主持人，知道汤底；你是参与者，只能提问。',
-        '你只能问能用「是 / 不是 / 部分是 / 不重要 / 无法确认」回答的问题，一次只问一件事。',
-        '不要问「汤底是什么」，不要要求直接公布答案，不要重复已经问过的问题。',
-        '',
-        '汤面：' + surface,
-        '',
-        '已有的问答：',
-        qaText(st),
-        '',
-        '请只输出一个简短的中文问题，20 字以内，以「？」结尾。',
-      ].join('\n');
-      const reply = await llm([
-        { role: 'system', content: sys },
+      const reply = await chatWithMemoryTools(core.llmRaw, [
+        { role: 'system', content: askPrompt(st) },
         { role: 'user', content: '问下一个最关键的问题。' },
-      ], { maxTokens: 40, temperature: 0.75 });
+      ], memCtx(), { maxTokens: 40, temperature: 0.75 });
       let q = String(reply || '').trim().replace(/^[「『"']+|[」』"']+$/g, '');
       q = q.split('\n')[0].trim();
       if (q && q.length <= 60 && !asked.has(q)) {
@@ -203,26 +218,32 @@ function localGuess(st) {
   return '我猜这件事的关键，是表面看到的东西被我们理解错了用途。';
 }
 
-async function makeGuess(st) {
+/* 猜底用的 system：和 askPrompt 一样，心情紧跟 persona */
+function guessPrompt(st) {
   const surface = st.puzzle ? st.puzzle.surface : '';
+  return [
+    persona(),
+    '---',
+    mood.promptBlock(),
+    '这一轮如果你心里有变化，先调 feel 把它记下来；和老板玩海龟汤也算，不用等大事。',
+    '你在玩海龟汤，需要提交一个「汤底猜测」。老板是主持人，会判定猜对了 / 很接近 / 还不对。',
+    '',
+    '汤面：' + surface,
+    '',
+    '已有的问答：',
+    qaText(st),
+    '',
+    '根据这些回答，写一两句话的完整猜测。不要复述问题，不要写成提问，不要解释你在推理。',
+  ].join('\n');
+}
+
+async function makeGuess(st) {
   if (HAS_LLM && llmFails < 3) {
     try {
-      const sys = [
-        persona(),
-        '---',
-        '你在玩海龟汤，需要提交一个「汤底猜测」。老板是主持人，会判定猜对了 / 很接近 / 还不对。',
-        '',
-        '汤面：' + surface,
-        '',
-        '已有的问答：',
-        qaText(st),
-        '',
-        '根据这些回答，写一两句话的完整猜测。不要复述问题，不要写成提问，不要解释你在推理。',
-      ].join('\n');
-      const reply = await llm([
-        { role: 'system', content: sys },
+      const reply = await chatWithMemoryTools(core.llmRaw, [
+        { role: 'system', content: guessPrompt(st) },
         { role: 'user', content: '提交你的汤底猜测。' },
-      ], { maxTokens: 100, temperature: 0.7 });
+      ], memCtx(), { maxTokens: 100, temperature: 0.7 });
       const g = String(reply || '').trim().replace(/\s+/g, ' ').slice(0, 200);
       if (g) return g;
     } catch (e) {
@@ -376,4 +397,4 @@ async function start() {
   }
 }
 
-module.exports = { start, __test: { localGuess, findInvite } };
+module.exports = { start, __test: { localGuess, findInvite, askPrompt, guessPrompt, nextQuestion } };

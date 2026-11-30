@@ -16,9 +16,11 @@
 const core = require('../core.js');
 const cfg = require('../config.js');
 const gameLog = require('../lib/game-log.js');
+const mood = require('../lib/mood.js');
+const { chatWithMemoryTools, makeMemoryCtx } = require('../lib/agent-tools.js');
 
 const log = core.makeLogger('survivor');
-const { persona, llm, adapterPrompt, handleMemoryCommand, endMemorySession } = core;
+const { persona, adapterPrompt, handleMemoryCommand, endMemorySession } = core;
 
 /* 流水账：channel 标成 survivor，和 game/lx/soup 平级 */
 function logChat(role, text) {
@@ -77,7 +79,15 @@ function sysPrompt(extra) {
   return `你是${NAME}，正在替老板打一局《英雄之战》。说话自然、短，别念机制说明。`
     + (rules ? `\n老板定过的规矩：${rules}` : '')
     + `\n${p}`
+    /* 心情紧跟人设（和聊天室/棋牌同一套）：她边打边说的话、回老板的口气都跟着亲密度走 */
+    + `\n${mood.promptBlock()}`
+    + '\n这一轮如果你心里有变化，先调 feel 把它记下来；和老板一起打游戏也算，不用等大事。'
     + (extra ? `\n${extra}` : '');
+}
+
+/* 记忆工具上下文：允许她在割草时记心情、记老板立的规矩 */
+function memCtx() {
+  return makeMemoryCtx(core, { channel: 'game', game: 'survivor', sessionId: sessionIdOf(), room: ROOM, log });
 }
 
 let _sessionId = '';
@@ -111,7 +121,7 @@ async function pickBuff(snap) {
   if (HAS_LLM) {
     try {
       const list = buffs.map((b, i) => `${i}. ${b}`).join('\n');
-      const text = await llm([
+      const text = await chatWithMemoryTools(core.llmRaw, [
         { role: 'system', content: sysPrompt('只输出 JSON，不要代码块。') },
         {
           role: 'user',
@@ -120,7 +130,7 @@ async function pickBuff(snap) {
             + `候选：\n${list}\n`
             + '选一个最合适的。只输出：{"index":0,"reason":"不超过18字","say":"对老板说的一句话，不超过18字"}',
         },
-      ], { maxTokens: 220, temperature: 0.6 });
+      ], memCtx(), { maxTokens: 220, temperature: 0.6 });
       const j = parseJSON(text);
       if (j && Number.isInteger(j.index) && j.index >= 0 && j.index < buffs.length) {
         idx = j.index;
@@ -148,7 +158,7 @@ const INTENTS = ['auto', 'clear', 'farm', 'retreat', 'focus'];
 async function think(snap, eventful) {
   if (!HAS_LLM) return;
   try {
-    const text = await llm([
+    const text = await chatWithMemoryTools(core.llmRaw, [
       { role: 'system', content: sysPrompt('只输出 JSON，不要代码块。') },
       {
         role: 'user',
@@ -162,7 +172,7 @@ async function think(snap, eventful) {
           + '规则：一次最多改 2 个；幅度不超过原值的 30%；没把握就给空 patch。\n'
           + '只输出：{"intent":"auto|clear|farm|retreat|focus|","intentMs":15000,"patch":{},"note":"不超过20字","say":"不超过18字或空字符串"}',
       },
-    ], { maxTokens: 300, temperature: 0.7 });
+    ], memCtx(), { maxTokens: 300, temperature: 0.7 });
     const j = parseJSON(text);
     if (!j) return;
     const patch = {};
@@ -198,7 +208,7 @@ async function handleCommand(text, snap) {
   let body = null;
   if (HAS_LLM) {
     try {
-      const out = await llm([
+      const out = await chatWithMemoryTools(core.llmRaw, [
         { role: 'system', content: sysPrompt('只输出 JSON，不要代码块。') },
         {
           role: 'user',
@@ -207,7 +217,7 @@ async function handleCommand(text, snap) {
             + '把这句话转成操作。只输出：'
             + '{"intent":"auto|clear|farm|retreat|focus|","intentMs":15000,"patch":{},"reply":"回他一句，不超过20字"}',
         },
-      ], { maxTokens: 220, temperature: 0.6 });
+      ], memCtx(), { maxTokens: 220, temperature: 0.6 });
       const j = parseJSON(out);
       if (j) {
         const patch = {};
@@ -332,4 +342,4 @@ function start() {
   }, TICK);
 }
 
-module.exports = { start };
+module.exports = { start, __test: { sysPrompt, think, fallbackPick } };
