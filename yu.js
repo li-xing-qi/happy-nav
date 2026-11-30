@@ -84,7 +84,8 @@ module.exports = function createYu(ctx) {
      · 兼容：小鱼桥 yufish.js 固定用 code=0000，老板登录后房间是 uid，
        把 0000 指到管理员房间，两人还在同一间屋里说话；旧 0000.json 首次自动迁移。
      ============================================================ */
-  const ADMIN_ROOM = '1661973546';
+  /* 管理员房间号：与 ADMIN_UID 保持一致；真实 UID 只放部署机环境变量 */
+  const ADMIN_ROOM = String(process.env.ADMIN_UID || '0000').trim();
   function canonCode(code) { return code === '0000' ? ADMIN_ROOM : code; }
   function resolveCode(req, u, raw) {
     let code = '';

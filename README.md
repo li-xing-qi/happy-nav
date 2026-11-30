@@ -122,7 +122,7 @@ node server.js
 
 ## 首次部署必须设置管理员密码
 
-账号系统在**首次创建** `data/auth/accounts.json` 时会读取环境变量 `ADMIN_PASS` 作为管理员（uid `1661973546`）的初始密码：
+账号系统在**首次创建** `data/auth/accounts.json` 时会读取环境变量 `ADMIN_UID` / `ADMIN_PASS` 作为管理员的 UID 与初始密码（真实 UID 只写在部署机的 `.env`，不要提交）：
 
 - **必须**在第一次启动前设置 `ADMIN_PASS`，例如 `ADMIN_PASS='你的密码' pm2 start server.js --name wanxiang`
 - 不设置的话，系统会随机生成一个密码：它只在这次启动的日志里打印一次（`[auth] 初始密码…`），不会明文落盘。**错过了那行日志就只能删 `data/auth/accounts.json` 重新初始化**（会丢失所有账号）

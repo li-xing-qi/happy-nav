@@ -5,7 +5,7 @@
      data/auth/accounts.json  { "<uid>": { uid, name, pass, isAdmin, avatar, createdAt, lastLogin, disabled } }
      data/auth/sessions.json  { "<token>": { uid, exp } }
    密码：scrypt$<salt hex>$<hash hex>，绝不明文。
-   ID：管理员 1661973546；普通用户 0001 ~ 9999 取最小可用号。
+   ID：管理员 UID 由 ADMIN_UID 环境变量指定；普通用户 0001 ~ 9999 取最小可用号。
    会话：cookie hn_sid，30 天；服务端 sessions.json 落盘，重启不掉登录。
    ============================================================ */
 'use strict';
@@ -13,8 +13,9 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
-const ADMIN_UID = '1661973546';
-const ADMIN_NAME = '老板';
+/* 管理员 UID / 昵称只从环境变量取，真实值留在部署机的 .env 里，不进仓库 */
+const ADMIN_UID = String(process.env.ADMIN_UID || '0000').trim();
+const ADMIN_NAME = String(process.env.ADMIN_NAME || '老板').trim() || '老板';
 
 /* ============================================================
    管理员初始密码（2026-11-28 安全修复）

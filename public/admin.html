@@ -131,7 +131,7 @@
     ['chat','进入聊天室'],
     ['games','玩小游戏（五子棋 / 万象牌 / 心有灵犀）']
   ];
-  var ADMIN_UID='1661973546';
+  function isAdminUser(u){return !!(u&&u.isAdmin);}
   var ME=null;
 
   function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c];});}
