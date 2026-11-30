@@ -1797,7 +1797,7 @@ html[data-lx="paper"] .lxo-msg{color:#eef2ff;}
   $('#lxjCancel').addEventListener('click', function(){ join.hidden = true; });
   join.addEventListener('click', function(e){ if (e.target === join) join.hidden = true; });
   document.addEventListener('keydown', function(e){ if (e.key === 'Escape' && !join.hidden) join.hidden = true; });
-  function goJoin(){ join.hidden = true; enter(DEFAULT_ROOM, myName(), false); }
+  function goJoin(){ join.hidden = true; meReady.then(function(){ enter(DEFAULT_ROOM, myName(), false); }); }
   $('#lxjGo').addEventListener('click', goJoin);
 
   [0, 1].forEach(function(i){
@@ -1815,8 +1815,11 @@ html[data-lx="paper"] .lxo-msg{color:#eef2ff;}
 
   /* ---------- 打开即进：手机端固定房间，小鱼自动坐对面 ----------
      进不去（服务没起来）就把面板亮出来当兜底，功能不丢。 */
-  enter(DEFAULT_ROOM, myName(), true).then(function(ok){
-    if (!ok) join.hidden = false;
+  /* 等本机身份回来再进场，保证昵称是首次启动时填的名字 */
+  meReady.then(function(){
+    enter(DEFAULT_ROOM, myName(), true).then(function(ok){
+      if (!ok) join.hidden = false;
+    });
   });
 })();
 </script>
