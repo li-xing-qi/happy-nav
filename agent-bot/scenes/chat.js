@@ -7,6 +7,7 @@ const core = require('../core.js');
 const hist = require('../lib/chat-history.js');
 const memes = require('../lib/meme-index.js');
 const shared = require('../lib/shared-state.js');
+const gameLog = require('../lib/game-log.js');
 const mood = require('../lib/mood.js');
 /* 状态栏（presence）：本场景用 'room' 通道，act 会写进**聊天室房间**那条成员记录，
  * 页面 header 里就显示成「小肥鱼 · 思考中」。
@@ -521,6 +522,8 @@ async function reply(msgs) {
     mood.promptBlock(),
     '这一轮如果你心里有变化，先调 feel 把它记下来再说话；日常陪着聊也算，不用等大事。',
     `现在是 ${dateStr}（北京时间）。算「明天/后天/这周」一律以这个时间为准，不许自己猜。`,
+    /* 刚玩完的游戏放在最前面：比 shared.digest 的旧事、比上面的记忆都快。 */
+    gameLog.promptBlock({ maxAgeMin: 360, limit: 6 }),
     // 跨通道：五子棋/卡牌那边刚发生的事，聊天室的你也能知道
     // 窗口给足 24 小时，避免「刚打完就说没记忆」（踩过）
     shared.digest(1440),

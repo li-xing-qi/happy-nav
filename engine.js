@@ -1819,6 +1819,12 @@ class Room {
       scaleText: this.scaleNote(c, p),
       ok: this.phase === 'combat' && p.canAct && !p.dead && this.condMet(c.cond, p) && this.chainCost(c, p) <= p.energy,
     });
+    /* 只有当前阶段真正会用到的整备/商店数据才下发。
+     * 以前战斗里也一直带着 deckCands（1.5KB）和整份 shop，SSE 每推一次都白传。 */
+    const showTalent = this.phase === 'setup' && p.setupStage === 'talent';
+    const showDeck = this.phase === 'setup' && p.setupStage === 'deck';
+    const showReward = this.phase === 'reward';
+    const showShop = this.phase === 'shop';
     return {
       room: this.id, phase: this.phase, rev: this.rev, floor: this.floor, maxFloor: this.maxFloor,
       turnNo: this.turnNo, over: this.over,
@@ -1846,12 +1852,12 @@ class Room {
         setups: p.setupCards.map(s => ({ id: s.id, name: s.name, desc: s.desc || (s.fx && s.fx.dmg ? `每回合开始造成 ${s.fx.dmg} 伤害` : '') , seq: s.seq })),
         entries: p.entries.map(x => ({ name: x.name, id: x.id })),
         talents: p.talents.map(t => ({ id: t, name: TALENTS[t] ? TALENTS[t].name : t, desc: TALENTS[t] ? TALENTS[t].desc : '' })),
-        talentPicks: (p.talentPicks || []).map(t => talentView(t)), setupStage: p.setupStage,
-        deckCands: (p.deckCands || []).filter(id => POOL[id]).map(id => ({ id, name: POOL[id].name, kind: POOL[id].kind, cat: POOL[id].cat, cost: POOL[id].cost, desc: this.previewDesc(id), word: POOL[id].word || '', school: POOL[id].school || '', scaleText: this.scaleNote(POOL[id], null) })),
-        deckPicks: p.deckPicks, pickNeed: PICK_COUNT,
-        rewardPicks: p.rewardPicks.map(id => ({ id, name: POOL[id].name, kind: POOL[id].kind, cat: POOL[id].cat, cost: POOL[id].cost, desc: this.previewDesc(id), word: POOL[id].word || '', school: POOL[id].school || '', scaleText: this.scaleNote(POOL[id], null) })),
+        talentPicks: showTalent ? (p.talentPicks || []).map(t => talentView(t)) : [], setupStage: p.setupStage,
+        deckCands: showDeck ? (p.deckCands || []).filter(id => POOL[id]).map(id => ({ id, name: POOL[id].name, kind: POOL[id].kind, cat: POOL[id].cat, cost: POOL[id].cost, desc: this.previewDesc(id), word: POOL[id].word || '', school: POOL[id].school || '', scaleText: this.scaleNote(POOL[id], null) })) : [],
+        deckPicks: showDeck ? p.deckPicks : [], pickNeed: PICK_COUNT,
+        rewardPicks: showReward ? p.rewardPicks.map(id => ({ id, name: POOL[id].name, kind: POOL[id].kind, cat: POOL[id].cat, cost: POOL[id].cost, desc: this.previewDesc(id), word: POOL[id].word || '', school: POOL[id].school || '', scaleText: this.scaleNote(POOL[id], null) })) : [],
         rewardDone: p.rewardDone,
-        shop: p.shop ? {
+        shop: showShop && p.shop ? {
           cards: p.shop.cardStock.map(it => ({ id: it.id, name: POOL[it.id].name, kind: POOL[it.id].kind, cat: POOL[it.id].cat, cost: POOL[it.id].cost, desc: this.previewDesc(it.id), word: POOL[it.id].word || '', school: POOL[it.id].school || '', scaleText: this.scaleNote(POOL[it.id], null), price: it.price, sold: it.sold })),
           /* owned：买过之后货架仍保留该天赋，但前端要显示「已拥有」并禁止重复购买 */
           talents: (p.shop.tStock || []).map(t => {

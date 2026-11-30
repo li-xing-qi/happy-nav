@@ -13,9 +13,10 @@
 'use strict';
 const core = require('../core.js');
 const cfg = require('../config.js');
+const gameLog = require('../lib/game-log.js');
 
 const log = core.makeLogger('soup');
-const { persona, llm } = core;
+const { persona, llm, endMemorySession } = core;
 
 const BASE = cfg.siteBase;
 const PID = cfg.bots.soup.pid;
@@ -61,6 +62,7 @@ let lastGuessAnswerCount = -1;
 let lastPhase = '';
 let lastHintShown = -1;
 let lastCorrectOverAt = 0;
+let lastFinishedOverAt = 0;
 let lastStartedAt = 0;
 let llmFails = 0;
 
@@ -161,7 +163,7 @@ async function nextQuestion(st) {
         persona(),
         '---',
         '你在和老板玩海龟汤。老板是主持人，知道汤底；你是参与者，只能提问。',
-        '你只能问能用「是 / 不是 / 不重要」回答的问题，一次只问一件事。',
+        '你只能问能用「是 / 不是 / 部分是 / 不重要 / 无法确认」回答的问题，一次只问一件事。',
         '不要问「汤底是什么」，不要要求直接公布答案，不要重复已经问过的问题。',
         '',
         '汤面：' + surface,
@@ -231,6 +233,34 @@ async function makeGuess(st) {
   return localGuess(st);
 }
 
+/* ---------- 一题结束：立刻总结进短期记忆 ---------- */
+function soupFinishSummary(st) {
+  const p = st.puzzle || {};
+  const qa = st.qa || [];
+  const answered = qa.filter((q) => q.verdict != null).length;
+  const yes = qa.filter((q) => q.verdict === 'yes').length;
+  const mine = (st.guesses || []).filter((g) => g.mine);
+  const last = mine[mine.length - 1];
+  const correct = mine.some((g) => g.verdict === 'correct');
+  return `海龟汤「${p.title || '这一题'}」这局结束：我一共问了 ${qa.length} 个问题（${answered} 个有回答、${yes} 个答「是」），`
+    + `最后猜「${last ? String(last.text || '').slice(0, 60) : '没来得及猜'}」，${correct ? '猜对了汤底' : '没猜中'}。`;
+}
+
+async function finishIfOver(st) {
+  if (!st || st.phase !== 'over' || !st.overAt) return;
+  if (st.overAt === lastFinishedOverAt) return;
+  lastFinishedOverAt = st.overAt;
+  const summary = soupFinishSummary(st);
+  log('本轮结束:', summary);
+  logChat('assistant', summary);
+  const correct = (st.guesses || []).some((g) => g.mine && g.verdict === 'correct');
+  gameLog.round('soup', summary, {
+    room: CODE, sessionId: CODE, result: correct ? 'correct' : 'ended',
+    detail: { title: st.puzzle && st.puzzle.title, questions: (st.qa || []).length, correct },
+  });
+  try { endMemorySession(CODE, summary); } catch {}
+}
+
 /* ---------- 主循环 ---------- */
 async function tick() {
   if (!CODE) {
@@ -286,7 +316,8 @@ async function tick() {
     return;
   }
   if (st.phase === 'over') {
-    /* 本轮结束：如果自己猜对了，说一句；等一会儿还没新题就退房 */
+    /* 本轮结束：先总结进记忆，如果自己猜对了，说一句；等一会儿还没新题就退房 */
+    await finishIfOver(st);
     const mineCorrect = (st.guesses || []).some((g) => g.mine && g.verdict === 'correct');
     if (mineCorrect && st.overAt && st.overAt !== lastCorrectOverAt) {
       lastCorrectOverAt = st.overAt;
@@ -316,6 +347,7 @@ async function tick() {
     else {
       lastGuessAnswerCount = answered;
       log(`猜底：${g}`);
+      gameLog.op('soup', 'guess', { text: `猜底：${g.slice(0, 60)}`, guess: g.slice(0, 120) }, { room: CODE, sessionId: CODE });
     }
     return;
   }
@@ -327,7 +359,10 @@ async function tick() {
       lastAskAt = Date.now();
       const r = await post('/api/soup/ask', { code: CODE, pid: PID, text: q });
       if (r && r.error) log('提问失败:', r.error);
-      else log(`问：${q}`);
+      else {
+        log(`问：${q}`);
+        gameLog.op('soup', 'ask', { text: `问：${q}`, question: q }, { room: CODE, sessionId: CODE });
+      }
       return;
     }
   }

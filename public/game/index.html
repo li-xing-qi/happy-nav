@@ -632,6 +632,9 @@
     @keyframes wxFade{from{opacity:0}to{opacity:1}}
   }
 
+  /* ---- 局部重绘隔离：状态更新只重建一个区块时，别让整页跟着重排 ---- */
+  #enemyBox,#playersBox,#hand,.pcard{contain:layout style;}
+
   /* ---- 滚动条：细、低对比、融入暗色 ---- */
   *{scrollbar-width:thin;scrollbar-color:rgba(140,160,195,.28) transparent;}
   ::-webkit-scrollbar{width:9px;height:9px;}
@@ -1254,7 +1257,7 @@ async function act(a){
 }
 let flashT;
 function flash(msg){
-  const t=$('hint'); t.textContent=msg; t.style.color='#ff7a8a';
+  const t=$('hint'); t.__text = msg; t.textContent=msg; t.style.color='#ff7a8a';
   clearTimeout(flashT); flashT=setTimeout(()=>{ if(S) renderHint(); }, 2200);
 }
 
@@ -1406,16 +1409,29 @@ $('restartBtn').onclick = async ()=>{
 };
 $('againBtn').onclick = async ()=>{ $('endOv').classList.add('hidden'); await api('/api/restart', {room:ROOM, pid:PID}); };
 
-let es=null, lastRev=-1, lastAt=0;
+let es=null, lastRev=-1, lastAt=0, renderRAF=0;
+/* 合并渲染：一次操作会同时触发 poll() 和 SSE 推送，以前会整页重建两次。
+ * 现在同一帧内只渲染一次；页面在后台时干脆不渲染，回来再补。 */
+function scheduleRender(){
+  if(renderRAF) return;
+  renderRAF = requestAnimationFrame(()=>{ renderRAF = 0; if(!document.hidden) render(); });
+}
+document.addEventListener('visibilitychange', ()=>{
+  if(document.hidden || !S) return;
+  if(renderRAF){ cancelAnimationFrame(renderRAF); renderRAF = 0; }
+  render();
+});
 function startStream(){
   if(es) es.close();
   es = new EventSource('/api/stream?room='+encodeURIComponent(ROOM)+'&pid='+encodeURIComponent(PID));
   es.addEventListener('state', ev=>{
     let d; try{ d = JSON.parse(ev.data); }catch(e){ return; }
     if(d.needJoin){ SEAT=-1; $('joinOv').classList.remove('hidden'); return; }
+    /* poll() 已经应用过同一个 rev，就别再整页重建一次 */
+    if(S && d.rev === lastRev) return;
     S = d; lastRev = d.rev; lastAt = Date.now();
     if(d.me && d.me.seat != null) SEAT = d.me.seat;
-    render();
+    scheduleRender();
   });
   es.onerror = ()=>{};
   setInterval(()=>{ if(Date.now()-lastAt > 6000) poll(); }, 3000);
@@ -1424,7 +1440,7 @@ async function poll(){
   const r = await api('/api/state?room='+encodeURIComponent(ROOM)+'&pid='+encodeURIComponent(PID));
   if(r.needJoin){ SEAT=-1; $('joinOv').classList.remove('hidden'); return; }
   if(r.error) return;
-  S = r; lastAt = Date.now(); render();
+  S = r; lastRev = r.rev; lastAt = Date.now(); scheduleRender();
 }
 
 function cardHTML(c, extra){
@@ -1450,17 +1466,22 @@ function intentText(it, e){
   return '未知';
 }
 
+/* 只在内容真变了时才碰 DOM：整段 innerHTML 会触发样式/布局重算，
+ * 手机上即使数据没变也重建一遍是最容易掉帧的地方。 */
+function setHTML(el, html){ if(!el || el.__html === html) return false; el.__html = html; el.innerHTML = html; return true; }
+function setText(el, text){ text = String(text); if(!el || el.__text === text) return false; el.__text = text; el.textContent = text; return true; }
+
 function render(){
   if(!S) return;
   const me = S.me, ally = S.ally, e = S.enemy;
-  $('floor').textContent = S.floor; $('maxFloor').textContent = S.maxFloor;
+  setText($('floor'), S.floor); setText($('maxFloor'), S.maxFloor);
   const PN = {lobby:'等待队友', setup:'开局整备', combat:'战斗中', reward:'战利品', shop:'商店', end:'已结束'};
-  $('phaseChip').textContent = PN[S.phase] || S.phase;
+  setText($('phaseChip'), PN[S.phase] || S.phase);
 
   if(e){
     const pct = Math.max(0, e.hp/e.maxHp*100);
     const art = e.art ? e.art : e.avatar;
-    $('enemyBox').innerHTML = `<div class="enemy">
+    setHTML($('enemyBox'), `<div class="enemy">
       <div class="e-portrait">${art}</div>
       <div class="e-main">
         <div class="e-name">${esc(e.name)} <span class="chip">❤️ ${e.hp} / ${e.maxHp}</span>
@@ -1475,8 +1496,8 @@ function render(){
         <div class="intent">下回合意图：<span class="t">${intentText(e.intent, e)}</span>
           ${e.charge?`<div style="margin-top:4px;color:#ffb0b0">⏳ ${esc(e.charge.label)} 蓄力中：还剩 ${e.charge.left} 回合，${e.charge.dmg} 点伤害</div>`:''}</div>
         ${e.isBoss?`<div class="mech">${e.mech.map(m=>`<div>${m[0]}：${m[1]}</div>`).join('')}</div><div class="tip">💡 ${esc(e.tip)}</div>`:''}
-      </div></div>`;
-  } else $('enemyBox').innerHTML = '';
+      </div></div>`);
+  } else setHTML($('enemyBox'), '');
 
   const pcard = (p, isMe)=>{
     if(!p) return `<div class="pcard"><div class="p-name">等待队友加入…</div></div>`;
@@ -1499,22 +1520,23 @@ function render(){
       ${p.talents&&p.talents.length?`<div class="tals">${p.talents.map(t=>`<span data-card="${cardData({name:(t.name||t),cat:'天赋',kind:'talent',desc:t.desc||''})}">💠 ${esc(t.name||t)}</span>`).join('')}</div>`:''}
     </div>`;
   };
-  $('playersBox').innerHTML = pcard(me, true) + pcard(ally, false);
-  /* 单击玩家面板看详情；天赋 / 整备小标签单击或长按看单条说明 */
-  $('playersBox').querySelectorAll('.pcard').forEach((el, i)=>{
-    el.onclick = ev=>{
-      if(ev.target.closest('.tals span,.setups .st')) return;
-      const target = i === 0 ? me : ally;
-      if(target) showPlayerDetail(target.seat);
-    };
-  });
-  $('playersBox').querySelectorAll('[data-card]').forEach(el=>{
-    el.onclick = ev=>{
-      ev.stopPropagation();
-      let d = null; try{ d = JSON.parse(el.getAttribute('data-card')); }catch(e){}
-      if(d) showDetail(d);
-    };
-  });
+  if(setHTML($('playersBox'), pcard(me, true) + pcard(ally, false))){
+    /* 单击玩家面板看详情；天赋 / 整备小标签单击或长按看单条说明 */
+    $('playersBox').querySelectorAll('.pcard').forEach((el, i)=>{
+      el.onclick = ev=>{
+        if(ev.target.closest('.tals span,.setups .st')) return;
+        const target = i === 0 ? me : ally;
+        if(target) showPlayerDetail(target.seat);
+      };
+    });
+    $('playersBox').querySelectorAll('[data-card]').forEach(el=>{
+      el.onclick = ev=>{
+        ev.stopPropagation();
+        let d = null; try{ d = JSON.parse(el.getAttribute('data-card')); }catch(e){}
+        if(d) showDetail(d);
+      };
+    });
+  }
 
   const hand = me.hand || [];
   let handInner = hand.map(c=>{
@@ -1531,13 +1553,14 @@ function render(){
     else if(S.phase==='setup' && me.setupStage==='done') handInner = waitPanelHTML();
     else handInner = '<div class="empty">（手牌为空）</div>';
   }
-  $('hand').innerHTML = handInner;
-  $('hand').querySelectorAll('.card').forEach(el=>{
-    el.onclick = ()=>{ if(el.classList.contains('no')) return; act({t:'play', uid:+el.dataset.uid}); };
-  });
-  const nudgeBtn = $('hand').querySelector('[data-nudge]');
-  if(nudgeBtn) nudgeBtn.onclick = ()=>act({t:'nudge'});
-  $('handInfo').textContent = `⚡ ${me.energy}/${me.maxEnergy} 能量 · 🪙 ${me.gold} 金币`;
+  if(setHTML($('hand'), handInner)){
+    $('hand').querySelectorAll('.card').forEach(el=>{
+      el.onclick = ()=>{ if(el.classList.contains('no')) return; act({t:'play', uid:+el.dataset.uid}); };
+    });
+    const nudgeBtn = $('hand').querySelector('[data-nudge]');
+    if(nudgeBtn) nudgeBtn.onclick = ()=>act({t:'nudge'});
+  }
+  setText($('handInfo'), `⚡ ${me.energy}/${me.maxEnergy} 能量 · 🪙 ${me.gold} 金币`);
 
   renderLogDock();
 
@@ -1596,7 +1619,7 @@ function renderHint(){
   } else if(S.phase==='reward'){ h = me.rewardDone ? '⌛ 等待队友选完战利品…' : '🎁 选一张卡或拿 30 金币'; }
   else if(S.phase==='shop'){ h = me.shop && me.shop.done ? '⌛ 等待队友备好…' : '🛒 买完点「备好」'; }
   else if(S.phase==='end'){ h=''; }
-  const t=$('hint'); t.textContent=h; t.style.color = color || 'var(--gold)';
+  const t=$('hint'); setText(t, h); t.style.color = color || 'var(--gold)';
 }
 
 /* ---------- 战斗日志（侧栏内） ---------- */
@@ -1615,16 +1638,18 @@ function renderLogDock(){
     if(dockLogFilter==='hit') return /hit|damage/.test(l.cls||'');
     return true;
   });
-  const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
-  box.innerHTML = lines.length ? lines.map(l=>{
+  const next = lines.length ? lines.map(l=>{
     const who = l.who === mySeat ? '我' : (l.who === null || l.who === undefined ? '·' : '友');
     const cls = l.who === mySeat ? 'who0' : (l.who === null || l.who === undefined ? '' : 'who1');
     return `<div class="wx2-logline l-${esc(l.cls||'info')} ${cls}" style="padding-left:${Math.min(5,l.d||0)*9+2}px">`
       + `<span class="who">${who}</span>${l.t}</div>`;
   }).join('') : '<div class="wx2-empty">这个筛选下还没有日志</div>';
-  if(atBottom) box.scrollTop = box.scrollHeight;
-  const cnt = $('dockLogCount');
-  if(cnt) cnt.textContent = lines.length + ' / ' + all.length + ' 条';
+  if(box.__html !== next){
+    const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+    box.__html = next; box.innerHTML = next;
+    if(atBottom) box.scrollTop = box.scrollHeight;
+  }
+  setText($('dockLogCount'), lines.length + ' / ' + all.length + ' 条');
 }
 
 /* ---------- 玩家 / 敌人详情（对齐单机版：单击展开） ---------- */

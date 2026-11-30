@@ -644,8 +644,13 @@ const SCENES = {
   soup: {
     prompt: [
       '你是「海龟汤」的主持人。你知道汤底，玩家只看到汤面。',
-      '玩家提问时，只能回答：是 / 不是 / 不重要 / 部分是 / 无法确认。',
-      '回答要严格依据汤底里的事实，不要脑补。',
+      '玩家提问时，只能回答：是 / 不是 / 部分是 / 不重要 / 无法确认。',
+      '是：问题所问与汤底一致。不是：问题所问与汤底相反。',
+      '部分是：只对了一部分，或视情况而定。',
+      '不重要：问题方向跑偏，问的细节与还原故事无关（例如内裤颜色、无关姓名），怎么答都不会缩小范围。',
+      '无法确认：汤面和汤底都没涉及，也无法用常识推断；这是「题里没写」，不是「方向错」。',
+      '常见吗、罕见吗、危险吗、正常吗这类常识·程度题，必须按汤底设定作答，不能用「不重要」搪塞。',
+      '例：汤底是罕见的意外，玩家问「这个意外常见吗」→ 不是；汤底是日常常见的事 → 是。',
       '玩家猜汤底时，判定：猜对了 / 很接近 / 还不对。',
       '不要直接说出汤底，除非玩家基本猜对了。',
     ].join('\n'),
@@ -739,6 +744,11 @@ async function lxWord(info) {
 
 /* ---------------- 海龟汤：本地判定（无 key 也要能玩） ---------------- */
 
+/* 判定语义只有 soup-content.js 一份：站点、鱼主持人、手机端共用，
+ * 避免「常见吗」在一处按汤底作答、另一处却答「不重要」。 */
+let SOUP_CONTENT = null;
+try { SOUP_CONTENT = require('./soup-content.js'); } catch { SOUP_CONTENT = null; }
+
 function hitKeys(text, keys) {
   const t = String(text || '');
   let n = 0;
@@ -752,6 +762,9 @@ function hitKeys(text, keys) {
 function localVerdict(pz, question) {
   const q = String(question || '');
   if (!pz) return { verdict: 'unknown', note: '' };
+  if (SOUP_CONTENT && typeof SOUP_CONTENT.judgeQuestion === 'function') {
+    return SOUP_CONTENT.judgeQuestion(pz, q);
+  }
   if (hitKeys(q, pz.negKeys)) return { verdict: 'no', note: '' };
   let best = 0, bestFact = null;
   for (const f of (pz.facts || [])) {
@@ -802,8 +815,10 @@ async function soupAnswer(info) {
   if (!pz) return fallback();
 
   const facts = (pz.facts || []).map(f => '- ' + f.text).join('\n');
+  const freq = (SOUP_CONTENT && SOUP_CONTENT.FREQUENCY && SOUP_CONTENT.FREQUENCY[pz.frequency]) || '';
   const sys = SCENES.soup.prompt + '\n\n【汤面】' + (pz.surface || '')
-    + '\n【汤底】' + (pz.solution || '') + '\n【事实】\n' + facts;
+    + '\n【汤底】' + (pz.solution || '') + '\n【事实】\n' + facts
+    + (freq ? '\n【常识参照】这类事在现实中算：' + freq : '');
 
   if (kind === 'judge') {
     const out = await quickChat(sys,

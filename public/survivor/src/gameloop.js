@@ -143,6 +143,7 @@
             setMusicMode('nonBattle');
         }
 
+        let lastUiPaint = 0;   // HUD 文本/血条每帧改 DOM 会触发重排，压到 10Hz 足够
         function gameLoop() {
             if (!gameRunning) return;
             if (!hero || !hero.alive) return; // 英雄已死亡则停止逻辑更新（防止访问已死状态）
@@ -687,8 +688,7 @@
                 return;
             }
 
-            updateStatsDisplay();
-            updateBossBar();
+            if (now - lastUiPaint >= 100) { lastUiPaint = now; updateStatsDisplay(); updateBossBar(); }
 
             requestAnimationFrame(gameLoop);
         }

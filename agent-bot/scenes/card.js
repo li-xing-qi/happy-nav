@@ -2,6 +2,7 @@
 const fs = require('node:fs');
 const core = require('../core.js');
 const ctx = require('../lib/chat-context.js');
+const gameLog = require('../lib/game-log.js');
 const { chatWithMemoryTools, makeMemoryCtx } = require('../lib/agent-tools.js');
 const mood = require('../lib/mood.js');
 /* 状态栏（presence）：本场景用 'card' 通道，act 写进**牌局房间**的成员记录，
@@ -532,6 +533,13 @@ async function handleGameOver(s) {
      所以记忆文件里从来没有「这一局」；gomoku / survivor 都调了。 */
   const r = endMemorySession(ROOM, summary);
   log('局终记忆归档:', JSON.stringify(r));
+  /* 统一局终日志：与鱼 / 其他通道靠它知道「刚刚那局」。 */
+  gameLog.round('card', summary, {
+    room: ROOM,
+    sessionId: ROOM,
+    result: s.over === 'win' ? 'cleared' : 'ended',
+    detail: { floor: s.floor, maxFloor: s.maxFloor, enemy: s.enemy && s.enemy.name },
+  });
   talentPlan = '';
   deckPlan = [];
   try { await act({ t: 'say', text: s.over === 'win' ? '这局通了，跟你打真舒服。' : '这局倒在这儿了，下次再来。' }); } catch {}
@@ -609,6 +617,14 @@ async function tick() {
     /* L1 局内记忆：整备/出牌/商店都记一条，局终提炼时才有料 */
     noteStep(ROOM, 'card', { t: a.t, floor: s.floor, turn: s.turnNo, uid: a.uid, id: a.id, tid: a.tid },
       { game: 'card', room: ROOM, channel: 'game' });
+    /* 统一操作日志：只记有信息量的动作，供局后复盘与跨通道记忆。 */
+    if (a && (a.t === 'play' || a.t === 'end')) {
+      const card = a.t === 'play' ? (s.me?.hand || []).find((c) => c.uid === a.uid) : null;
+      gameLog.op('card', a.t === 'play' ? 'play' : 'end-turn', {
+        text: a.t === 'play' ? `第${s.floor}层 出【${card ? card.name : a.uid}】` : `第${s.floor}层 结束回合`,
+        floor: s.floor, turn: s.turnNo,
+      }, { room: ROOM, sessionId: ROOM });
+    }
     log('动作', JSON.stringify(a), 'ok');
     /* 状态栏：出牌 / 结束回合这类战斗动作才报，整备和商店不报（那不是「打牌」） */
     if (a && a.t === 'play') presence.act('出牌中');

@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b0f1a">
 <title>心有灵犀 · 双人默契</title>
+<script src="/landscape.js"></script>
 <style>
 /* ============ 基础 ============ */
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -976,7 +977,22 @@ html[data-lx="paper"] #gb .bgl{background-image:
     clearTimeout(toast._t);
     toast._t = setTimeout(function(){ t.classList.remove('show'); }, 1800);
   }
-  function randCode(){ return String(Math.floor(1000 + Math.random() * 9000)); }
+  /* 默认房号固定 0000；昵称只有「用户手动改过」才用 lx_name_manual，
+     否则一直跟随登录账号名。旧版本存的 lx_name（可能是「小鱼」）直接作废。 */
+  var DEFAULT_ROOM = '0000';
+  var ACCOUNT_NAME = '';
+  var meReady = fetch('/api/auth/me', { credentials: 'same-origin' })
+    .then(function(r){ return r.json(); })
+    .then(function(me){
+      if (!me || !me.ok) return;
+      if (me.name) ACCOUNT_NAME = String(me.name).slice(0, 12);
+      /* 座位标识跟账号走：同一个号刷新 / 换标签页 / 关掉再开都回到原座位，
+         不会在固定房号 0000 里留下一个自己的「幽灵座位」把房间占满。 */
+      if (me.uid) { PID = 'u' + me.uid; sset('lx_pid', PID); }
+    })
+    .catch(function(){});
+  sdel('lx_name');
+  function myName(){ return sget('lx_name_manual', '') || ACCOUNT_NAME || '玩家'; }
   function post(path, obj){
     return fetch(path, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(obj) })
       .then(function(r){ return r.json(); })
@@ -990,8 +1006,8 @@ html[data-lx="paper"] #gb .bgl{background-image:
     '<div class="lxj-sheet" role="dialog" aria-modal="true" aria-label="心有灵犀联机">' +
       '<h2>🌐 联机房间</h2>' +
       '<p class="sub">两个人各自打开同一个房间号，就能远程一起写词。玩法：两边都提交后才同时揭晓，完全相同即成功。</p>' +
-      '<div class="lxj-field"><label>房间号</label><input id="lxjRoom" maxlength="12" placeholder="例如 0000" autocomplete="off"></div>' +
-      '<div class="lxj-field"><label>昵称</label><input id="lxjName" maxlength="12" placeholder="小鱼" autocomplete="off"></div>' +
+      '<div class="lxj-field"><label>房间号</label><input id="lxjRoom" maxlength="12" placeholder="默认 0000" autocomplete="off"></div>' +
+      '<div class="lxj-field"><label>昵称</label><input id="lxjName" maxlength="12" placeholder="默认用账号昵称" autocomplete="off"></div>' +
       '<div class="lxj-tip">💡 把 <b>/lingxi?room=房间号</b> 发给对方，点开会自动填好房间号。房间最多 2 人；刷新页面会自动回到当前房间。</div>' +
       '<p class="lxj-err" id="lxjErr"></p>' +
       '<div class="lxj-row"><button class="btn ghost" id="lxjRules" type="button">玩法说明</button>' +
@@ -1336,12 +1352,12 @@ html[data-lx="paper"] #gb .bgl{background-image:
       if (!silent) joinErr('房间号只能是 1–12 位字母、数字、下划线或横杠');
       return Promise.resolve(false);
     }
-    var n = String(name || '').trim() || '小鱼';
+    var n = String(name || '').trim() || myName();
     return post('/api/lx/enter', { code:c, pid:PID, name:n }).then(function(d){
       if (!d) { if (!silent) joinErr('连不上服务器'); return false; }
       if (d.error) { if (!silent) joinErr(d.error); else toast(d.error); return false; }
       CODE = c; NAME = n; SEAT = d.state.seat;
-      sset('lx_room', c); sset('lx_name', n); sset('lx_mode', 'online');
+      sset('lx_room', c); sset('lx_mode', 'online');
       try { history.replaceState(null, '', '/lingxi?room=' + encodeURIComponent(c)); } catch (e) {}
       ui.hidden = false; setTitle();
       join.hidden = true; joinErr('');
@@ -1356,14 +1372,13 @@ html[data-lx="paper"] #gb .bgl{background-image:
     if (CODE) post('/api/lx/leave', { code:CODE, pid:PID });
     stopTimers();
     if (ES) { try { ES.close(); } catch (e) {} ES = null; }
-    var lastRoom = CODE;
     sdel('lx_mode'); sdel('lx_room');
     try { history.replaceState(null, '', '/lingxi'); } catch (e) {}
     CODE = ''; SEAT = -1; ST = null;
     lastRev = -1; lastPhase = ''; lastRound = -1; lastSubSig = '';
     ui.hidden = true; setTitle();
-    $('#lxjRoom').value = lastRoom || randCode();
-    $('#lxjName').value = NAME || sget('lx_name', '') || '小鱼';
+    $('#lxjRoom').value = DEFAULT_ROOM;
+    $('#lxjName').value = NAME || myName();
     joinErr(''); join.hidden = false;
     toast('已离开房间');
   }
@@ -1375,6 +1390,11 @@ html[data-lx="paper"] #gb .bgl{background-image:
     $('#modal-rules').hidden = false;
   });
   $('#lxjGo').addEventListener('click', goJoin);
+  /* 昵称只在用户手动改过时记下来；没改就一直跟随账号昵称 */
+  $('#lxjName').addEventListener('input', function(){
+    var v = $('#lxjName').value.trim();
+    if (v) sset('lx_name_manual', v); else sdel('lx_name_manual');
+  });
   ['lxjRoom', 'lxjName'].forEach(function(id){
     $('#' + id).addEventListener('keydown', function(e){ if (e.key === 'Enter') { e.preventDefault(); goJoin(); } });
   });
@@ -1397,18 +1417,21 @@ html[data-lx="paper"] #gb .bgl{background-image:
 
   /* ---------- 启动：本页只做联机 ----------
      刷新页面：sessionStorage 里记着在联机 → 静默回到原房间；
-     否则（或带 ?room= 打开）：展开进房面板，让用户确认房号与昵称。 */
-  var urlRoom = new URLSearchParams(location.search).get('room');
-  var savedRoom = sget('lx_mode', '') === 'online' ? sget('lx_room', '') : '';
-  $('#lxjRoom').value = urlRoom || savedRoom || sget('lx_room', '') || randCode();
-  $('#lxjName').value = sget('lx_name', '') || '小鱼';
-  if (savedRoom) {
-    enter(savedRoom, sget('lx_name', '') || '小鱼', true).then(function(ok){
-      if (!ok) { sdel('lx_mode'); join.hidden = false; }
-    });
-  } else {
-    join.hidden = false;
-  }
+     否则（或带 ?room= 打开）：展开进房面板，让用户确认房号与昵称。
+     昵称先等 /api/auth/me 回来，默认填登录账号名。 */
+  meReady.then(function(){
+    var urlRoom = new URLSearchParams(location.search).get('room');
+    var savedRoom = sget('lx_mode', '') === 'online' ? sget('lx_room', '') : '';
+    $('#lxjRoom').value = urlRoom || savedRoom || sget('lx_room', '') || DEFAULT_ROOM;
+    $('#lxjName').value = myName();
+    if (savedRoom) {
+      enter(savedRoom, myName(), true).then(function(ok){
+        if (!ok) { sdel('lx_mode'); join.hidden = false; }
+      });
+    } else {
+      join.hidden = false;
+    }
+  });
 })();
 </script>
 </body>

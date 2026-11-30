@@ -7,6 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title>海龟汤 · 和鱼的开心导航 v5.001</title>
+<script src="/landscape.js"></script>
 <style>
   *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
   :root{
@@ -280,7 +281,7 @@
 <section id="join">
   <div class="jcard">
     <div class="jbrand"><span class="seal">汤</span>海龟汤</div>
-    <p class="jlead">主持人知道汤底，只回答「是 / 不是 / 不重要」。参与者提问、猜底，一点一点把故事还原出来。</p>
+    <p class="jlead">主持人知道汤底，只回答「是 / 不是 / 部分是 / 不重要 / 无法确认」。参与者提问、猜底，一点一点把故事还原出来。</p>
 
     <div class="field">
       <label>房间号</label>
@@ -826,9 +827,9 @@
       right = '<div class="abtns">' +
         '<button class="vb yes" type="button" data-answer="' + q.id + '" data-v="yes">是</button>' +
         '<button class="vb no" type="button" data-answer="' + q.id + '" data-v="no">不是</button>' +
-        '<button class="vb irrelevant" type="button" data-answer="' + q.id + '" data-v="irrelevant">不重要</button>' +
+        '<button class="vb irrelevant" type="button" title="思路跑偏：问的细节和还原故事无关" data-answer="' + q.id + '" data-v="irrelevant">不重要</button>' +
         '<button class="vb partial" type="button" data-answer="' + q.id + '" data-v="partial">部分是</button>' +
-        '<button class="vb unknown" type="button" data-answer="' + q.id + '" data-v="unknown">无法确认</button>' +
+        '<button class="vb unknown" type="button" title="题里没写：汤面和汤底都没涉及，也无法推断" data-answer="' + q.id + '" data-v="unknown">无法确认</button>' +
         '</div>';
     } else {
       right = '<span class="waiting">等待主持人回答…</span>';
@@ -920,7 +921,7 @@
     var hint = '';
     if (st.isHost) {
       hint = st.phase === 'playing'
-        ? '你是主持人：在每条提问上点「是 / 不是 / 不重要」；需要时给提示、直接判赢或揭晓汤底。'
+        ? '你是主持人：在每条提问上点「是 / 不是 / 部分是 / 不重要 / 无法确认」；需要时给提示、直接判赢或揭晓汤底。'
         : (st.phase === 'over' ? '本轮已结束，可以点「再来一题」。' : '你是主持人：先选一道题。');
     } else if (st.phase === 'playing') {
       hint = mode === 'ask' ? '提问要能用「是 / 不是」回答；一次问一件事更容易得到明确答案。'

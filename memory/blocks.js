@@ -250,14 +250,29 @@ function dedupeTurns(turns) {
   return kept;
 }
 
-/** 把一轮渲染成可读文本（不输出时间戳，避免裸日期进入 prompt）。 */
-function renderTurns(turns) {
+/** 近期对话用的细粒度相对时间：分钟 / 小时级别，避免同一天全写成「今天」分不出新旧。 */
+function recentLabel(at, asOf) {
+  const now = Number(asOf) || Date.now();
+  const then = Number(at);
+  if (!Number.isFinite(then) || then <= 0) return '';
+  const delta = Math.max(0, now - then);
+  if (delta < 60 * 1000) return '刚刚';
+  if (delta < 60 * 60 * 1000) return `${Math.max(1, Math.round(delta / 60000))}分钟前`;
+  if (delta < 24 * 60 * 60 * 1000) return `${Math.max(1, Math.round(delta / 3600000))}小时前`;
+  return `${Math.max(1, Math.floor(delta / (24 * 60 * 60 * 1000)))}天前`;
+}
+
+/** 把一轮渲染成可读文本（不输出时间戳，避免裸日期进入 prompt）。
+ * 但会带一个相对时间标签，让模型分得清哪句是刚发生的、哪句是更早的。 */
+function renderTurns(turns, asOf) {
   return turns
     .map((t) => {
       const parts = [];
       if (t.user) parts.push(`老板：${t.user}`);
       if (t.assistant) parts.push(`小鱼：${t.assistant}`);
-      return parts.join('\n');
+      if (!parts.length) return '';
+      const when = recentLabel(t.at, asOf);
+      return when ? `[${when}]\n${parts.join('\n')}` : parts.join('\n');
     })
     .filter(Boolean)
     .join('\n');
@@ -282,7 +297,7 @@ function buildRecent(paths, asOf, budget) {
   let turns = dedupeTurns(buildTurns(rows, asOf));
   if (turns.length > C.RECENT_MAX_TURNS) turns = turns.slice(-C.RECENT_MAX_TURNS);
   const chunks = [];
-  const turnText = renderTurns(turns);
+  const turnText = renderTurns(turns, asOf);
   if (turnText) chunks.push(withHeader('【近期对话】', turnText, Math.max(0, budget - 200)));
 
   const entries = store.readRecentDigest().entries;

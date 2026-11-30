@@ -64,8 +64,8 @@ function digest(maxAgeMin = 180) {
     // text 本身已经是「五子棋这局结束：我赢了。一共 21 手（我 10 手，老板 11 手）…」
     // 所以只加时间，别再重复「下了一局五子棋」，否则读起来是
     // 「30分钟前我跟老板下了一局五子棋。五子棋这局结束：我赢了…」（重复两遍）
-    const raw = String(s.lastGame.text || '').replace(/^五子棋这局结束[:：]/, '').trim();
-    const gameName = s.lastGame.type === 'gomoku' ? '五子棋' : '那局游戏';
+    const raw = String(s.lastGame.text || '').replace(/^[^：:]{1,12}(这局|这一局)(结束|通关)了?[：:]/, '').trim();
+    const gameName = s.lastGame.gameName || (s.lastGame.type === 'gomoku' ? '五子棋' : '那局游戏');
     bits.push(`${when}跟老板下了局${gameName}。${raw}`);
   }
 

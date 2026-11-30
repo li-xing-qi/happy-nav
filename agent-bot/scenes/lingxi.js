@@ -25,9 +25,10 @@
 const core = require('../core.js');
 const shared = require('../lib/shared-state.js');
 const ctx = require('../lib/chat-context.js');
+const gameLog = require('../lib/game-log.js');
 
 const log = core.makeLogger('lingxi');
-const { persona, llm, adapterPrompt } = core;
+const { persona, llm, adapterPrompt, endMemorySession } = core;
 
 const cfg = require('../config.js');
 
@@ -294,6 +295,7 @@ async function doSubmit(st) {
     if (r && r.error) { log('提交失败:', r.error); return; }
     log(`第 ${st.round} 轮我写了「${word}」`);
     logChat('assistant', `我这轮想的是「${word}」，看能不能撞上。`, NAME);
+    gameLog.op('lingxi', 'submit', { text: `第${st.round}轮写「${word}」`, round: st.round, word }, { room: CODE, sessionId: CODE });
   } catch (e) {
     log('想词出错:', e?.message || e);
   } finally {
@@ -358,6 +360,32 @@ async function reactToReveal(st) {
       : `揭晓了，我写「${mine}」，老板写「${theirs}」。`,
     NAME);
   logChat('assistant', say, NAME);
+  gameLog.op('lingxi', 'reveal', {
+    text: `第${h.round}轮 我「${mine}」/老板「${theirs}」→${h.hit ? '撞上' : '没撞上'}`,
+    round: h.round, hit: !!h.hit, mine, theirs,
+  }, { room: CODE, sessionId: CODE });
+}
+
+/* ---------- 一局结束（连上了）：写短期记忆 + 统一局终日志 ---------- */
+let lastOverKey = '';
+async function finishIfOver(st) {
+  if (!st || st.phase !== 'over') return;
+  const hist = st.history || [];
+  const last = hist[hist.length - 1] || {};
+  const key = `${st.round}|${st.score}|${last.round || ''}`;
+  if (key === lastOverKey) return;
+  lastOverKey = key;
+  const word = String(last.a || '').trim() || String(st.myWord || '').trim();
+  const hits = hist.filter((x) => x && x.hit).length;
+  const summary = `心有灵犀这局结束：第 ${st.round} 轮和老板撞上了${word ? `「${word}」` : ''}（这局一共 ${hist.length} 轮）。`;
+  logChat('assistant', summary, NAME);
+  gameLog.round('lingxi', summary, {
+    room: CODE,
+    sessionId: CODE,
+    result: 'cleared',
+    detail: { rounds: st.round, hits, lastWord: word },
+  });
+  try { endMemorySession(CODE, summary); } catch {}
 }
 
 /* ---------- 主循环 ---------- */
@@ -411,6 +439,8 @@ async function tick() {
 
   const phase = st.phase;
   const round = st.round;
+  /* 对上了 → 一局结束：立刻总结进短期记忆（只记一次） */
+  await finishIfOver(st);
   if (round !== lastRound) {
     if (lastRound >= 0 && round > lastRound) log(`进入第 ${round} 轮`);
     lastRound = round;

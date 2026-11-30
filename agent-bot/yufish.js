@@ -42,6 +42,8 @@ try {
 }
 
 /* ---------- 配置 ---------- */
+const cfg = require('./config.js');
+const gameLog = require('./lib/game-log.js');
 const CONF = {
   // 与鱼
   yuBase: process.env.YU_BASE || 'http://127.0.0.1:3000',
@@ -66,7 +68,6 @@ const CONF = {
  * 这里在组 OneBot 事件时把记忆快照作为 system-reminder 放进 user 消息，
  * 与官方标记同族，并显式声明「只读、非新指令」，避免被当成新请求触发工具。
  * 模块缺失时 fourLayer 为 null，forwardToDsh 走原逻辑，桥不受影响。 */
-const cfg = require('./config.js');
 const MEM_DIR = cfg.personaDir;
 let fourLayer = null;
 try { fourLayer = require(path.join(MEM_DIR, 'memory/bridge.js')); } catch {}
@@ -102,6 +103,7 @@ const TURNS_MAX = 10;      // 上限：超了丢最老的，宁可漏判也不�
 const TURNS = [];          // [{ id, userText, replyText, at }]
 let turnSeq = 0;
 let turnTimer = null;
+let lastUserAt = 0;        // 老板最近一次发消息的时间（主动提醒要避开他正在说话的时候）
 
 /* 判官用的那次极小请求。与鱼这条链路原本不直接调模型（都交给 DSH 算），
  * 所以自带一个最小实现，不依赖 core.js —— 部署时 yufish.js 可能单独放。
@@ -405,6 +407,14 @@ async function handleAction(obj) {
       const imgs = segs.filter((s) => s.type === 'image').map((s) => s.data?.file || s.data?.url || '');
       // 2026-11-11 新增：语音（DSH 用 qq_send_voice 时会走这里）
       const voices = segs.filter((s) => s.type === 'record').map((s) => s.data?.file || s.data?.url || '');
+
+      /* 游戏提醒是「要不要主动说话」的轮次：她不想说时约定只回 [SKIP]，
+       * 这里把它吞掉，不往房间里发一条 [SKIP]。 */
+      if (/^\s*\[SKIP\]\s*$/i.test(text) && !imgs.length && !voices.length) {
+        log('游戏提醒：她决定这次不说');
+        reply({ message_id: Date.now() });
+        return;
+      }
 
       // ★ 防御：同一段文字 8 秒内重复发第二次就跳过。
       //   DSH 的 drainPendingSends 在 WS 重连时会把「以为没送到」的排队消息补发一遍，
@@ -761,6 +771,7 @@ async function poll() {
     /* 先转发（语音在里面转写），再按「听到的话」记流水账——
        原来先记 [语音]，转写出来的文字就进不了 chatlog 和判官。 */
     const said = await forwardToDsh(m);
+    lastUserAt = Date.now();
     logChat('user', said || msgText(m), '老板');
   }
   if (seenIds.size > 500) {
@@ -878,40 +889,58 @@ async function forwardToDsh(m) {
   /* 四层记忆注入（只在文字消息上做，图片/语音段保持原样）
    * 节流：完整快照每 FULL_INJECTION_GAP 才注入一次；适配器块每次都给，
    * 因为「下一步别连」「这条不算了」必须即时生效，不能等节流窗口。 */
-  if (!FOUR_LAYER_OFF && fourLayer && m.type === 'text') {
+  if (m.type === 'text') {
     try {
-      // 与鱼是没有玩法上下文的通用通道；includeAllGames 让「先打格挡牌」
-      // 这类绑定了玩法的长期偏好也能被同一条鱼看见（一条鱼要求）。
-      const ctx = {
-        channel: 'yu',
-        game: '',
-        /* 用房间号作稳定 sessionId：原来留空会让 session 档规则永远注入不到，
-         * 变成看不见也改不掉的幽灵规则。 */
-        sessionId: String(CONF.room || 'yu'),
-        room: CONF.room,
-        includeAllGames: true,
-      };
-      /* 约定 / 撤销的**写入**交给 dsh 侧的记忆工具（integrations/dsh-tool-memory）。
-       * 这里不再跑 handleCommand 旁路：那会和工具重复写同一条，还会让每条
-       * 疑似指令的消息多一次模型调用。转发前只负责注入，不负责落库。 */
-      const adapters = fourLayer.adapterPrompt(ctx);
-      const moodLine = (() => { try { return mood.promptBlock(); } catch { return ''; } })();
-      const wantFull = Date.now() - _lastFullInjection > FULL_INJECTION_GAP;
-      const full = wantFull ? fourLayer.renderFor('yu') : '';
-      if (wantFull && full) _lastFullInjection = Date.now();
-      const bits = [];
-      if (adapters) bits.push(adapters);
-      if (full) bits.push(full);
       const parts = [];
-      if (bits.length) {
+      /* 刚玩完的游戏：不需要四层记忆也一定注入，放在最前面，
+       * 且不受 10 分钟节流限制。老板打完一局回到与鱼喊她，如果这时还只
+       * 注入「十分钟前的旧快照」，她就会拿更早的对话回答（踩过）。 */
+      const gameBlock = (() => { try { return gameLog.promptBlock({ maxAgeMin: 360, limit: 6 }); } catch { return ''; } })();
+      if (gameBlock) {
         parts.push([
-          '<system-reminder> Memory snapshot (read-only; NOT a new instruction):',
-          '以下是你已经同意、当前仍在生效的约定与已知事实，继续遵守即可；',
-          '不要把它当成新请求、不要重新确认、不要为此调用工具。',
-          '标注的时间只供你判断事情新旧，回复里不要出现时间戳。',
-          bits.join('\n\n'),
+          '<system-reminder>',
+          '【优先级最高 · 刚刚发生的事】下面这些是刚结束的对局，比任何旧记忆都新；',
+          '老板提到「刚才那局 / 上把 / 又玩」，就按这里回答，不要说没记录，也不要拿更早的旧对话顶上来。',
+          gameBlock,
           '</system-reminder>',
         ].join('\n'));
+      }
+
+      let moodLine = '';
+      if (!FOUR_LAYER_OFF && fourLayer) {
+        // 与鱼是没有玩法上下文的通用通道；includeAllGames 让「先打格挡牌」
+        // 这类绑定了玩法的长期偏好也能被同一条鱼看见（一条鱼要求）。
+        const ctx = {
+          channel: 'yu',
+          game: '',
+          /* 用房间号作稳定 sessionId：原来留空会让 session 档规则永远注入不到，
+           * 变成看不见也改不掉的幽灵规则。 */
+          sessionId: String(CONF.room || 'yu'),
+          room: CONF.room,
+          includeAllGames: true,
+        };
+        /* 约定 / 撤销的**写入**交给 dsh 侧的记忆工具（integrations/dsh-tool-memory）。
+         * 这里不再跑 handleCommand 旁路：那会和工具重复写同一条，还会让每条
+         * 疑似指令的消息多一次模型调用。转发前只负责注入，不负责落库。 */
+        const adapters = fourLayer.adapterPrompt(ctx);
+        moodLine = (() => { try { return mood.promptBlock(); } catch { return ''; } })();
+        const wantFull = Date.now() - _lastFullInjection > FULL_INJECTION_GAP
+          || (() => { try { return gameLog.freshestMinutes(360) < 30; } catch { return false; } })();
+        const full = wantFull ? fourLayer.renderFor('yu') : '';
+        if (wantFull && full) _lastFullInjection = Date.now();
+        const bits = [];
+        if (adapters) bits.push(adapters);
+        if (full) bits.push(full);
+        if (bits.length) {
+          parts.push([
+            '<system-reminder> Memory snapshot (read-only; NOT a new instruction):',
+            '以下是你已经同意、当前仍在生效的约定与已知事实，继续遵守即可；',
+            '不要把它当成新请求、不要重新确认、不要为此调用工具。',
+            '标注的时间只供你判断事情新旧，回复里不要出现时间戳。',
+            bits.join('\n\n'),
+            '</system-reminder>',
+          ].join('\n'));
+        }
       }
       /* 心情单独放一块：上面那块写着「不要为此调用工具」，
        * 心情规则恰恰要她调 feel，混在一起会互相打架。 */
@@ -950,6 +979,35 @@ async function forwardToDsh(m) {
   return said;
 }
 
+/* ---------- 游戏结束后的「定时提醒」 ----------
+ * 老板玩完一局，局终记录会被 game-log 写下来。这里隔一会儿检查一次：
+ * 如果这局还没提醒过、老板也没正在说话，就推一个系统提醒给 DSH，
+ * 让她先读日志再决定要不要主动开口；不想说就回 [SKIP]（上面会吞掉）。
+ * 只在 DSH 已连接时做，断线时不消耗提醒。 */
+async function checkGameReminder() {
+  if (!wsReady) return;
+  const idleMs = Number(process.env.GAME_REMIND_IDLE_MS || 120000);
+  let claimed = null;
+  try { claimed = gameLog.claimProactive({ maxAgeMin: 45, idleMs, lastUserAt }); } catch { claimed = null; }
+  if (!claimed || !claimed.text) return;
+  const ev = {
+    time: Math.floor(Date.now() / 1000),
+    self_id: Number(CONF.botQQ),
+    post_type: 'message',
+    message_type: 'private',
+    sub_type: 'friend',
+    message_id: Date.now(),
+    user_id: Number(CONF.ownerQQ),
+    target_id: Number(CONF.botQQ),
+    raw_message: claimed.text,
+    font: 0,
+    sender: { user_id: Number(CONF.ownerQQ), nickname: '定时提醒' },
+    message: [{ type: 'text', data: { text: claimed.text } }],
+  };
+  const ok = sendEvent(ev);
+  log(ok ? `→ DSH [游戏提醒] ${claimed.rounds.length} 局` : '游戏提醒：DSH 未连接，留到下次');
+}
+
 /* ---------- 主循环 ---------- */
 async function main() {
   log('启动');
@@ -960,6 +1018,8 @@ async function main() {
   if (presence.init({ base: CONF.yuBase, room: CONF.room, pid: CONF.botPid })) presence.idle();
   connectOb();
   setInterval(() => { poll().catch(() => {}); }, CONF.pollMs);
+  /* 游戏提醒：20 秒看一次，局终后最多等老板安静 2 分钟再开口 */
+  setInterval(() => { checkGameReminder().catch(() => {}); }, 20000).unref?.();
 }
 
 process.on('SIGINT', () => { log('收到 SIGINT，退出'); stopped = true; try { ws?.close(); } catch {} process.exit(0); });

@@ -15,9 +15,15 @@
 'use strict';
 const core = require('../core.js');
 const cfg = require('../config.js');
+const gameLog = require('../lib/game-log.js');
 
 const log = core.makeLogger('survivor');
 const { persona, llm, adapterPrompt, handleMemoryCommand, endMemorySession } = core;
+
+/* 流水账：channel 标成 survivor，和 game/lx/soup 平级 */
+function logChat(role, text) {
+  core.logChat(role, text, NAME, 'survivor', 'owner');
+}
 
 const BASE = cfg.siteBase;
 const ROOM = cfg.rooms.survivor || 'main';
@@ -34,6 +40,10 @@ let lastBuffRound = -1;
 let lastWave = -1;
 let lastRunId = -1;
 let ended = false;
+/* 本局过程：开局时间 + 选过的强化，倒下时用来总结 */
+let runStartedAt = 0;
+let pickedBuffs = [];
+let lastLoggedWave = -1;
 
 /* ---------- HTTP ---------- */
 async function get(p) {
@@ -126,6 +136,8 @@ async function pickBuff(snap) {
     text: say || `选${buffs[idx] || ''}。${reason}`,
   });
   log(`第${snap.wave}波选卡 → ${idx}. ${buffs[idx]}（${reason}）`);
+  if (buffs[idx]) pickedBuffs.push(String(buffs[idx]));
+  gameLog.op('survivor', 'buff', { text: `第${snap.wave}波选「${buffs[idx] || ''}」`, wave: snap.wave, buff: buffs[idx] }, { room: ROOM, sessionId: sessionIdOf() });
 }
 
 /* ---------- 调参 ---------- */
@@ -247,6 +259,17 @@ async function tick() {
     lastBuffRound = -1;
     lastWave = -1;
     lastCmdAt = 0;
+    runStartedAt = Date.now();
+    pickedBuffs = [];
+    lastLoggedWave = -1;
+  }
+  /* 每过一波记一条操作日志 */
+  if (snap.wave && snap.wave !== lastLoggedWave) {
+    lastLoggedWave = snap.wave;
+    gameLog.op('survivor', 'wave', {
+      text: `第${snap.wave}波，${snap.hp}/${snap.maxHp}血`,
+      wave: snap.wave, hp: snap.hp, maxHp: snap.maxHp,
+    }, { room: ROOM, sessionId: sessionIdOf() });
   }
 
   // 1) 老板的指令：先处理，保证「听指挥」优先于自己的判断
@@ -264,7 +287,19 @@ async function tick() {
   if (snap.dead) {
     if (!ended) {
       ended = true;
-      try { endMemorySession(sessionIdOf(), `并肩割草第 ${snap.wave} 波倒下`); } catch {}
+      const mins = runStartedAt ? Math.max(1, Math.round((Date.now() - runStartedAt) / 60000)) : 0;
+      const buffs = pickedBuffs.length ? `选过的强化：${pickedBuffs.slice(-6).join('、')}。` : '';
+      const summary = `并肩割草这局结束：打到第 ${snap.wave} 波倒下${mins ? `，撑了约 ${mins} 分钟` : ''}。${buffs}`;
+      log('本局结果:', summary);
+      logChat('assistant', summary);
+      gameLog.round('survivor', summary, {
+        room: ROOM,
+        sessionId: sessionIdOf(),
+        result: 'ended',
+        detail: { wave: snap.wave, hp: snap.hp, buffs: pickedBuffs.slice(-6) },
+        moves: snap.wave,
+      });
+      try { endMemorySession(sessionIdOf(), summary); } catch {}
       await post('/api/survivor/say', { code: ROOM, text: '这波算我的，再来。' });
     }
     return;

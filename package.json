@@ -24,6 +24,7 @@
     "smoke": "bash scripts/smoke-test.sh",
     "migrate:uploads": "node scripts/migrate-uploads.js"
   },
-  "dependencies": {},
-  "optionalDependencies": {}
+  "dependencies": {
+    "puppeteer-core": "^23.11.1"
+  }
 }

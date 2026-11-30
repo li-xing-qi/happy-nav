@@ -459,7 +459,15 @@ module.exports = function createSoup(ctx) {
     const info = {
       kind: 'answer',
       question: q.text,
-      puzzle: { surface: pz.surface, solution: pz.solution, facts: pz.facts, hints: pz.hints },
+      puzzle: {
+        surface: pz.surface,
+        solution: pz.solution,
+        facts: pz.facts,
+        hints: pz.hints,
+        negKeys: pz.negKeys,
+        solutionKeys: pz.solutionKeys,
+        frequency: pz.frequency,
+      },
     };
     setTimeout(() => {
       Promise.resolve()

@@ -89,7 +89,7 @@ module.exports = function createLx(ctx) {
           r.users = j.users.slice(0, MAX_MEMBERS)
             .filter(u => u && u.pid)
             .map((u, i) => ({
-              pid: cleanStr(u.pid, 40), name: cleanStr(u.name, 12) || '小鱼',
+              pid: cleanStr(u.pid, 40), name: cleanStr(u.name, 12) || '玩家',
               avatar: cleanStr(u.avatar, 16) || '🐟', seat: i,
               lastSeen: Number(u.lastSeen) || 0, hits: []
             }));
@@ -218,12 +218,30 @@ module.exports = function createLx(ctx) {
         me.lastSeen = Date.now();
       } else {
         const now = Date.now();
+        /* 固定房号 0000 以后，关页面留下的「幽灵座位」会把房间占满。
+           有人进房时先收回 60 秒没心跳（与「在线」同阈值）的座位，
+           词按原座位跟着走，避免留下一个「已提交」卡住新来的人。 */
+        const kept = r.users.filter(x => x.pid === pid || now - x.lastSeen < ONLINE_MS);
+        if (kept.length < r.users.length) {
+          const oldWords = r.words.slice();
+          const words = [null, null];
+          kept.forEach((x, k) => {
+            const w = x.seat >= 0 ? oldWords[x.seat] : null;
+            x.seat = k;
+            words[k] = w == null ? null : w;
+          });
+          r.users = kept;
+          r.words = words;
+          r.ready = [false, false];
+          r.nextVotes = [false, false];
+          pushLog(r, '清理了已离线的座位');
+        }
         if (r.users.length >= MAX_MEMBERS) {
           const alive = r.users.filter(x => now - x.lastSeen < STALE_MS);
           if (alive.length < r.users.length) { r.users = alive; r.users.forEach((x, i) => x.seat = i); }
         }
         if (r.users.length >= MAX_MEMBERS) return json(res, { error: `房间 ${code} 已经满了（最多 2 人）`, full: true });
-        me = { pid, name: cleanStr(b.name, 12) || '小鱼', avatar: cleanStr(b.avatar, 16) || '🐟',
+        me = { pid, name: cleanStr(b.name, 12) || '玩家', avatar: cleanStr(b.avatar, 16) || '🐟',
           seat: r.users.length, lastSeen: Date.now(), hits: [] };
         r.users.push(me); fresh = true;
         pushLog(r, `${me.name} 游进了房间`);

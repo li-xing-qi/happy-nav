@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const core = require('../core.js');
 const shared = require('../lib/shared-state.js');
+const gameLog = require('../lib/game-log.js');
 const ctx = require('../lib/chat-context.js');
 const { chatWithMemoryTools, makeMemoryCtx } = require('../lib/agent-tools.js');
 const mood = require('../lib/mood.js');
@@ -874,6 +875,7 @@ async function playMove(v) {
   // L1 临时记忆：每步落子都记，局终统一提炼上浮；失败不影响对局。
   if (!(r && r.error)) {
     noteStep(CODE, 'move', { x: mv.x, y: mv.y, by: 'fish' }, { game: 'gomoku', room: CODE, channel: 'game' });
+    gameLog.op('gomoku', 'move', { text: `${coord(mv.x, mv.y)}（我）`, x: mv.x, y: mv.y, by: 'fish' }, { room: CODE, sessionId: CODE });
     // once 档「就这一手别连」只在动作成功后消费；落子失败则保留到下一次。
     commitOnceAdapters({ game: 'gomoku', sessionId: CODE, room: CODE });
   }
@@ -999,15 +1001,14 @@ async function prepareNext(v) {
     logChat('assistant', summary);
     // 局终：归档 L1 会话并让 session 档适配器失效（下一局不再理会）。
     endMemorySession(CODE, summary);
-    // 写进共享状态：其他通道立刻可见
-    shared.write({
-      lastGame: {
-        type: 'gomoku',
-        result: v.winner === 'draw' ? 'draw' : (v.winner === mySeat ? 'bot' : 'boss'),
-        text: summary,
-        at: new Date().toISOString(),
-        moves: v.moves,
-      },
+    // 写进共享状态：其他通道立刻可见；同时落一份统一的局终日志
+    // （gameLog.round 内部会同步 shared-state 的 lastGame）
+    gameLog.round('gomoku', summary, {
+      room: CODE,
+      sessionId: CODE,
+      result: v.winner === 'draw' ? 'draw' : (v.winner === mySeat ? 'bot' : 'boss'),
+      detail: { moves: v.moves, winner: v.winner === 'draw' ? 'draw' : (v.winner === mySeat ? 'bot' : 'boss') },
+      moves: v.moves,
     });
     // 在房间里也说一句
     try {
@@ -1053,6 +1054,21 @@ async function prepareNext(v) {
 }
 
 /* ---------- 主循环 ---------- */
+/* 老板的落子也进操作日志：只补记上一次同步之后新增的、且不是我自己下的那几手。
+ * 自己的落子在 playMove 成功时已经记过，这里跳过，避免重复。 */
+let lastSyncedMoveCount = 0;
+function syncBossOps(v) {
+  const moves = Array.isArray(v.log) ? v.log : [];
+  if (moves.length < lastSyncedMoveCount) lastSyncedMoveCount = 0;   // 新开一局，棋盘清空
+  if (mySeat < 0) { lastSyncedMoveCount = moves.length; return; }
+  for (let i = lastSyncedMoveCount; i < moves.length; i++) {
+    const m = moves[i];
+    if (!m || m.c === mySeat) continue;
+    gameLog.op('gomoku', 'move', { text: `${coord(m.x, m.y)}（老板）`, x: m.x, y: m.y, by: 'boss' }, { room: CODE, sessionId: CODE });
+  }
+  lastSyncedMoveCount = moves.length;
+}
+
 async function tick() {
   const st = await get(`/api/go/state?code=${CODE}&pid=${PID}`);
   if (!st || st.needJoin) {
@@ -1062,6 +1078,7 @@ async function tick() {
   }
   if (!st.ok || !st.view) return;
   const v = st.view;
+  syncBossOps(v);
   // 座位可能在别人进出后被重排（server 会把存活玩家重新编座位），
   // 定期用 enter 刷新权威座位，否则轮次判断会错，导致抢手/不落子
   const seatStale = (v.players || []).length && !(v.players || []).some((p) => p.seat === mySeat);

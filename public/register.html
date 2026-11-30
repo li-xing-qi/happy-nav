@@ -16,7 +16,7 @@
 
   <div class="card">
     <h1>注册</h1>
-    <p class="lead">起个昵称、设个密码就行。系统会从 0001 开始分配一个 ID，登录时 ID 和昵称都能用。</p>
+    <p class="lead">起个昵称、设个密码，再填管理员发的许可凭证。系统会从 0001 开始分配一个 ID，登录时 ID 和昵称都能用。</p>
 
     <label class="f" for="name">昵称</label>
     <input class="f" id="name" maxlength="16" placeholder="2–16 个字" autocomplete="nickname" autofocus>
@@ -26,6 +26,10 @@
 
     <label class="f" for="pass2">确认密码</label>
     <input class="f" id="pass2" type="password" placeholder="再输一遍" autocomplete="new-password">
+
+    <label class="f" for="key">许可凭证</label>
+    <input class="f" id="key" maxlength="5" placeholder="5 位字母数字" autocomplete="off">
+    <div class="hint">必须填写管理员生成的凭证。凭证一次性使用，一个凭证只能注册一个账号。</div>
 
     <button class="btn" id="go">注册并进入</button>
     <div class="msg" id="msg"></div>
@@ -40,13 +44,15 @@
   function msg(t,bad){var el=$('msg');el.textContent=t;el.className='msg'+(bad?' bad':'');}
   async function go(){
     var name=$('name').value.trim(), pass=$('pass').value, pass2=$('pass2').value;
+    var key=$('key').value.trim().toUpperCase();
     if(!name){msg('昵称不能为空',1);return;}
     if(pass.length<4){msg('密码至少 4 位',1);return;}
     if(pass!==pass2){msg('两次密码不一样',1);return;}
+    if(!/^[A-Z0-9]{5}$/.test(key)){msg('请填写 5 位许可凭证（管理员生成）',1);return;}
     $('go').disabled=true;msg('正在注册…');
     try{
       var r=await fetch('/api/auth/register',{method:'POST',headers:{'Content-Type':'application/json'},
-        credentials:'same-origin',body:JSON.stringify({name:name,pass:pass})}).then(function(x){return x.json();});
+        credentials:'same-origin',body:JSON.stringify({name:name,pass:pass,key:key})}).then(function(x){return x.json();});
       if(r.error){msg(r.error,1);$('go').disabled=false;return;}
       msg('注册好了，ID 是 '+r.uid+'，正在进入与鱼…');
       setTimeout(function(){location.href='/yu';},600);
@@ -54,6 +60,7 @@
   }
   $('go').onclick=go;
   $('pass2').addEventListener('keydown',function(e){if(e.key==='Enter')go();});
+  $('key').addEventListener('keydown',function(e){if(e.key==='Enter')go();});
 })();
 </script>
 </body>

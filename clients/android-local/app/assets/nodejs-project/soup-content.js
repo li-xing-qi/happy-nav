@@ -19,10 +19,19 @@
        八道英文 lateral thinking 题翻译改写成中文海龟汤，并按 ISC 许可
        在每题 source 里保留来源与许可说明。
 
-   字段说明（在 soupbase schema 上做的唯一扩展）：
+   字段说明（在 soupbase schema 上做的扩展）：
      facts[].keys  该事实的关键词，用于无模型时的本地判定
      negKeys       常见错误假设；命中即答「不是」
      solutionKeys  汤底关键词，用于判断玩家猜底是否接近
+     frequency     这道题的核心事件在现实里有多常见（common / rare / mixed），
+                   供「常见吗 / 罕见吗」这类常识·程度题作答，不能判成「不重要」
+
+   回答语义（服务端、鱼主持人、本地兜底必须一致）：
+     yes        汤底事实成立
+     no         汤底事实不成立；程度/频率题按汤底设定答（罕见的事被问「常见吗」→ 不是）
+     partial    只对了一部分，或视情况而定
+     irrelevant 当前思考方向不对：问的细节与还原故事无关（如内裤颜色），怎么答都不缩小范围
+     unknown    汤面和汤底都没涉及，也无法用常识推断（是「题里没写」，不是「方向错」）
    ============================================================ */
 'use strict';
 
@@ -32,12 +41,20 @@ const DIFFICULTY = {
   hard: '进阶',
 };
 
+/* 核心事件在现实里的常见程度：常识/程度类问题按它作答 */
+const FREQUENCY = {
+  common: '常见',
+  rare: '罕见',
+  mixed: '视情况',
+};
+
 const PUZZLES = [
   {
     id: 'doorbell',
     title: '没有响过的门铃',
     difficulty: 'easy',
     tags: ['日常', '反直觉'],
+    frequency: 'rare',
     surface: '小林按了门铃，屋里没有任何铃声。几秒后，小周却来开门了。小周没有看见门外的小林，也没有听到他的声音。他怎么知道有人来？',
     solution: '小周听不见声音，家中安装了可视提醒门铃：门外按钮连接的室内灯会闪烁，不会发声。小林按按钮后，小周看到了闪灯，因此知道有人到访并来开门。他开门前不知道访客是谁。',
     facts: [
@@ -61,6 +78,7 @@ const PUZZLES = [
     title: '一直亮着的房间',
     difficulty: 'medium',
     tags: ['日常', '科技'],
+    frequency: 'rare',
     surface: '晚上，林远看到对面房间的灯亮着，就放心地关上手机睡了。他没有和任何人联系，房间里也没有人。为什么？',
     solution: '林远在自己家用手机远程控制无人居住的工作室灯光，测试智能插座是否恢复连接。工作室正好在对面楼，可以从家中看到。看到灯亮说明远程控制成功。他不认识附近其他住户，也没有向任何人求助。',
     facts: [
@@ -84,6 +102,7 @@ const PUZZLES = [
     title: '空白的最后一页',
     difficulty: 'hard',
     tags: ['日常', '文字'],
+    frequency: 'rare',
     surface: '读到一本书的最后一页时，女孩笑了。那一页一个字也没有，而她之前一直很紧张。发生了什么？',
     solution: '女孩在检查自己刚装订好的练字作品集，担心最后一张纸背面的墨迹透到末页。她不是在读故事，而是逐页检查成品。翻到末页发现纸面干净、没有透墨，于是松了一口气笑了。',
     facts: [
@@ -106,6 +125,7 @@ const PUZZLES = [
     title: '空座位',
     difficulty: 'easy',
     tags: ['日常', '反转'],
+    frequency: 'rare',
     surface: '男人每次看电影都买两张票，却总是一个人。散场时，他把旁边空座位上的外套拿起来穿上了。为什么？',
     solution: '男人是盲人，带着导盲犬进影院。多买的一张票是给狗留的位置，狗一直趴在座位下面。电影放映时他把外套脱下来放在旁边的空座位上，散场时再拿起来穿上。',
     facts: [
@@ -129,6 +149,7 @@ const PUZZLES = [
     title: '凌晨的快递',
     difficulty: 'medium',
     tags: ['亲情', '日常'],
+    frequency: 'common',
     surface: '凌晨三点，他收到一条快递签收通知，显示「本人签收」。他明明一直在家，却没听到敲门。他看完通知，反而放心地睡了。为什么？',
     solution: '快递寄给他独居的母亲。他一直担心母亲不会用手机、收不到取件信息，所以把收件地址填成母亲家，并备注送货上门。签收通知来自母亲家的地址，「本人签收」说明母亲平安在家、自己收了快递。他并不在母亲家，所以没听到敲门。',
     facts: [
@@ -152,6 +173,7 @@ const PUZZLES = [
     title: '不关的水龙头',
     difficulty: 'medium',
     tags: ['生活常识', '冬天'],
+    frequency: 'common',
     surface: '他出门前特意把厨房水龙头拧开，让水一直细流。邻居提醒他这样很浪费水，他却说这样才安全。为什么？',
     solution: '正值冬天，他住的是水管裸露的老楼，马上要离家很多天。关紧水龙头后管内积水容易结冰、把水管冻裂，回来会水漫一地。让水保持细流，水一直在动就不容易结冰。他宁可浪费一点水，也不想水管爆裂。',
     facts: [
@@ -177,6 +199,7 @@ const PUZZLES = [
     title: '一杯水和一把枪',
     difficulty: 'easy',
     tags: ['经典', '反直觉'],
+    frequency: 'rare',
     surface: '男人走进酒吧，向调酒师要一杯水。调酒师却掏出一把枪指着他。男人说了声「谢谢」，转身走了。为什么？',
     solution: '男人打嗝停不下来，想喝水止嗝。调酒师看出他的困扰，用枪吓了他一下，惊吓把嗝吓停了。男人道谢离开，并不是真的口渴。',
     facts: [
@@ -200,6 +223,7 @@ const PUZZLES = [
     title: '田野里的包裹',
     difficulty: 'medium',
     tags: ['经典', '意外'],
+    frequency: 'rare',
     surface: '一个男人死在空旷的田野里，身边只有一个没有拆开的包裹。现场没有别的线索。他是怎么死的？',
     solution: '他是跳伞者，降落伞没有打开。那个「没拆开的包裹」就是没能展开的降落伞。他从空中直接坠落，所以田野里没有别的痕迹。',
     facts: [
@@ -223,6 +247,7 @@ const PUZZLES = [
     title: '先开枪，再按进水里',
     difficulty: 'medium',
     tags: ['文字', '经典'],
+    frequency: 'common',
     surface: '女人先朝丈夫「开枪」，又把丈夫按进水里五分钟，接着把他挂了起来。做完这些，两个人一起吃了顿愉快的晚餐。这是怎么回事？',
     solution: '她是摄影师。「开枪」是按下快门拍照，「按进水里」是把照片放进显影液冲洗，「挂起来」是把照片挂起来晾干。她拍的正是丈夫，所以晚饭时两人还好好的。',
     facts: [
@@ -246,6 +271,7 @@ const PUZZLES = [
     title: '推车到旅馆',
     difficulty: 'hard',
     tags: ['经典', '视角'],
+    frequency: 'common',
     surface: '男人把车推到一家旅馆门口，随后就破产了。发生了什么？',
     solution: '他们在玩大富翁。男人用「汽车」棋子走到了一格旅馆，付不起租金，于是输光了钱。那不是真的车，也不是真的旅馆。',
     facts: [
@@ -269,6 +295,7 @@ const PUZZLES = [
     title: '两个父亲和两个儿子',
     difficulty: 'easy',
     tags: ['经典', '逻辑'],
+    frequency: 'common',
     surface: '两个父亲和两个儿子一起去钓鱼，每人钓到一条鱼，最后却只带回家三条。鱼没有丢，也没有被吃掉。为什么？',
     solution: '去的其实只有三个人：爷爷、爸爸、儿子。爸爸既是爷爷的儿子，又是儿子的父亲，所以「两个父亲和两个儿子」加起来只有三个人，三条鱼刚好一人一条。',
     facts: [
@@ -292,6 +319,7 @@ const PUZZLES = [
     title: '只坐到七楼',
     difficulty: 'medium',
     tags: ['经典', '日常'],
+    frequency: 'rare',
     surface: '男人住十楼。每天早上他坐电梯直达一楼；晚上回家却只坐到七楼，再走楼梯上去。只有下雨天，他才会直接坐到十楼。为什么？',
     solution: '男人个子很矮，够不到十楼的按钮。下楼时按最下面的一楼很容易；上楼时他只能按到七楼，只好走上去。下雨天他带着伞，用伞尖够到了十楼按钮。',
     facts: [
@@ -315,6 +343,7 @@ const PUZZLES = [
     title: '星期五进城',
     difficulty: 'easy',
     tags: ['文字', '经典'],
+    frequency: 'common',
     surface: '牛仔星期五进城，住了三天，又在星期五出城。这是怎么回事？',
     solution: '他的马叫「星期五」。他骑着名叫星期五的马进城，住了三天，再骑着星期五出城。这里的「星期五」不是星期几，而是马的名字。',
     facts: [
@@ -337,6 +366,7 @@ const PUZZLES = [
     title: '不能动手术的外科医生',
     difficulty: 'medium',
     tags: ['经典', '偏见'],
+    frequency: 'common',
     surface: '父亲和儿子出了车祸，父亲当场去世。儿子被送进医院，外科医生看了一眼说：「我不能给他动手术，他是我的儿子。」这是怎么回事？',
     solution: '外科医生是男孩的母亲。题目从没说过医生是男性，很多人会自动把「外科医生」想成男人，才觉得矛盾。',
     facts: [
@@ -361,8 +391,51 @@ function normText(s) {
   return String(s == null ? '' : s).toLowerCase().replace(/[\s\u3000]+/g, '');
 }
 
+/* 程度/频率类问法：常见吗 / 罕见吗 / 普遍吗。必须按汤底设定的
+ * frequency 作答，不能因为没命中关键词就丢一句「不重要」。 */
+const ASK_COMMON_RE = /常见|普遍|经常|常有|多见|多数|大多数|通常|一般来说|一般都会/;
+const ASK_RARE_RE = /罕见|少见|稀有|很少见|很少发生|不常见|几乎不会|难得/;
+
+function degreeVerdict(p, q) {
+  const level = p && p.frequency;
+  if (!level || !Object.prototype.hasOwnProperty.call(FREQUENCY, level)) return null;
+  let asked = '';
+  /* 「不常见」同时包含「常见」，所以先认罕见一侧 */
+  if (ASK_RARE_RE.test(q)) asked = 'rare';
+  else if (ASK_COMMON_RE.test(q)) asked = 'common';
+  if (!asked) return null;
+  if (level === 'mixed') return { verdict: 'partial', note: '' };
+  const wantsCommon = asked === 'common';
+  return { verdict: (level === 'common') === wantsCommon ? 'yes' : 'no', note: '' };
+}
+
+/* 与还原故事无关的细节（衣着颜色、姓名、口味之类）。
+ * 只有这些词在本题汤面/汤底/事实/否定项里都没出现时，才判「不重要」；
+ * 像七楼题的「身高」是必踩事实，不能被当成无关细节。 */
+const OFFTRACK_WORDS = [
+  '内裤', '内衣', '衣服', '裤子', '裙子', '鞋子', '袜子', '帽子', '颜色',
+  '发型', '长相', '名字', '姓名', '年龄', '年纪', '身高', '体重', '血型',
+  '星座', '生日', '口味', '爱好', '品牌', '型号',
+];
+
+function puzzleCorpus(p) {
+  const facts = p.facts || [];
+  return normText([p.surface, p.solution]
+    .concat(facts.map((f) => f.text))
+    .concat(facts.reduce((a, f) => a.concat(f.keys || []), []))
+    .concat(p.solutionKeys || [])
+    .concat(p.negKeys || [])
+    .join(''));
+}
+
+function offTrack(p, q) {
+  const corpus = puzzleCorpus(p);
+  const hit = OFFTRACK_WORDS.filter((w) => q.includes(w));
+  return hit.length > 0 && hit.every((w) => !corpus.includes(w));
+}
+
 /* 无模型时的本地判定：只基于题库里的关键词。
- * 命中越集中越肯定；拿不准就给「部分」或「无法确认」，绝不编造汤底细节。
+ * 顺序与提示词一致：否定项 → 程度/常识 → 事实 → 无关细节 → 无法确认。
  * 返回的 note 会广播给所有人，所以这里不放任何事实原文。 */
 function judgeQuestion(p, question) {
   const q = normText(question);
@@ -370,10 +443,17 @@ function judgeQuestion(p, question) {
   if ((p.negKeys || []).some((k) => q.includes(normText(k)))) {
     return { verdict: 'no', note: '' };
   }
-  const matched = p.facts.filter((f) => (f.keys || []).some((k) => q.includes(normText(k))));
-  if (!matched.length) return { verdict: 'irrelevant', note: '' };
-  if (matched.length >= 2) return { verdict: 'yes', note: '' };
-  return { verdict: 'partial', note: '' };
+  const degree = degreeVerdict(p, q);
+  if (degree) return degree;
+  const matched = (p.facts || []).filter((f) => (f.keys || []).some((k) => q.includes(normText(k))));
+  if (matched.length) {
+    const keyHits = matched.reduce((n, f) => n + (f.keys || []).filter((k) => q.includes(normText(k))).length, 0);
+    /* 命中两条事实，或同一条事实里踩中两个关键词，才算「是」 */
+    if (matched.length >= 2 || keyHits >= 2) return { verdict: 'yes', note: '' };
+    return { verdict: 'partial', note: '' };
+  }
+  if (offTrack(p, q)) return { verdict: 'irrelevant', note: '' };
+  return { verdict: 'unknown', note: '' };
 }
 
 function judgeGuess(p, guess) {
@@ -410,4 +490,4 @@ function get(id) {
   return PUZZLES.find((p) => p.id === id) || null;
 }
 
-module.exports = { PUZZLES, DIFFICULTY, list, get, judgeQuestion, judgeGuess };
+module.exports = { PUZZLES, DIFFICULTY, FREQUENCY, list, get, judgeQuestion, judgeGuess };

@@ -34,6 +34,9 @@ function load(name) {
 
 async function main() {
   log('agent-bot 启动，人设长度', core.persona().length, '字');
+  /* 游戏日志清理：操作明细 24 小时、局终总结 7 天，清理前先汇总归档。
+   * 只在主进程里跑，避免和 yufish 桥同时改同一批文件。 */
+  try { require('./lib/game-log.js').startMaintenance(); } catch (e) { log('游戏日志维护未启动:', e?.message || e); }
   log('启用的场景:', Object.entries(ENABLE).filter(([, v]) => v).map(([k]) => k).join(', '));
 
   /* 房号就是访问凭证：知道号码就能进。默认值（0000 / main）人人会猜，

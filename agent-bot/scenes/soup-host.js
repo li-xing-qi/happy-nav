@@ -17,6 +17,7 @@
 const path = require('path');
 const core = require('../core.js');
 const cfg = require('../config.js');
+const gameLog = require('../lib/game-log.js');
 
 /* 题库模块路径：环境变量优先 + 两个默认位置兜底，找不到就退化成「无法确认」，不让进程崩：
  *   1) SOUP_CONTENT_PATH（可选）：绝对路径直接用；相对路径按本文件目录解析
@@ -40,7 +41,7 @@ function loadContent() {
 const CONTENT = loadContent();
 
 const log = core.makeLogger('soup-host');
-const { persona, llm } = core;
+const { persona, llm, endMemorySession } = core;
 
 const BASE = cfg.siteBase;
 const PID = cfg.bots.soupHost.pid;
@@ -62,6 +63,7 @@ let lastAnswerAt = 0;
 let lastHintAt = 0;
 let lastStartAt = 0;
 let lastPhase = '';
+let lastFinishedOverAt = 0;
 let lastSkipLog = 0;
 let llmFails = 0;
 const recentPuzzles = [];
@@ -97,28 +99,49 @@ function puzzleFacts(p) {
   return (p.facts || []).map((f) => (f.required ? '[必踩] ' : '[补充] ') + f.text).join('\n');
 }
 
+function frequencyLabel(p) {
+  const f = p && p.frequency;
+  return (CONTENT && CONTENT.FREQUENCY && CONTENT.FREQUENCY[f]) || '未设定';
+}
+
+/* 判定提示词单独抽出来，便于验收脚本直接检查语义是否写清楚 */
+function verdictPrompt(p) {
+  return [
+    persona(),
+    '---',
+    '你正在主持海龟汤，只做判定，不解释，不剧透。',
+    '',
+    '汤面：' + p.surface,
+    '汤底：' + p.solution,
+    '关键事实：',
+    puzzleFacts(p),
+    '常识参照：这类事在现实中算【' + frequencyLabel(p) + '】。',
+    '',
+    '玩家只能靠你的回答缩小范围，所以答案必须真的能帮他判断。可选判定：',
+    'yes = 是：问题所问与汤底一致。',
+    'no = 不是：问题所问与汤底相反。',
+    'partial = 部分是：只对了一部分，或者视情况而定。',
+    'irrelevant = 不重要：玩家问的细节与还原故事无关，无论怎么答都不会缩小范围，说明思路跑偏了。',
+    'unknown = 无法确认：汤面和汤底都没涉及，也无法用常识推断——这是「题里没写」，不是「方向错」。',
+    '',
+    '判定顺序（必须按这个顺序想）：',
+    '1. 汤底或关键事实里有明确结论 → yes / no / partial。',
+    '2. 没有直接写，但属于常识、频率、程度、可能性（常见吗、罕见吗、危险吗、正常吗、容易吗）→',
+    '   按「常识参照」和汤底设定推断，给出 yes / no / partial，绝不能用 irrelevant 搪塞。',
+    '   例：汤底是罕见的意外，玩家问「这个意外常见吗」→ no（不常见）；',
+    '   汤底是日常生活里常见的事，玩家问「这种事常见吗」→ yes（常见）。',
+    '3. 问的是与故事无关的细节（例如人物穿什么颜色的内裤、无关的姓名、无关口味）→ irrelevant。',
+    '4. 确实是题目没设定、又无法推断 → unknown。',
+    '注意：问题里没出现汤底关键词，不代表不重要；先想玩家在验证哪个方向。',
+    '',
+    '只输出 JSON，例如 {"verdict":"yes"}。不要输出任何解释。',
+  ].join('\n');
+}
+
 async function llmVerdict(p, question) {
   if (!HAS_LLM || llmFails >= 3) return null;
   try {
-    const sys = [
-      persona(),
-      '---',
-      '你正在主持海龟汤，只做判定，不解释，不剧透。',
-      '',
-      '汤面：' + p.surface,
-      '汤底：' + p.solution,
-      '关键事实：',
-      puzzleFacts(p),
-      '',
-      '可选判定：',
-      'yes = 是（问题与汤底事实一致）',
-      'no = 不是（问题与汤底相反）',
-      'irrelevant = 不重要（与还原故事无关）',
-      'partial = 部分是（只对了一部分）',
-      'unknown = 无法确认（汤底没有设定）',
-      '',
-      '只输出 JSON，例如 {"verdict":"yes"}。不要输出任何解释。',
-    ].join('\n');
+    const sys = verdictPrompt(p);
     const reply = await llm([
       { role: 'system', content: sys },
       { role: 'user', content: '玩家问：' + question },
@@ -201,7 +224,7 @@ async function tryEnter() {
   lastStartAt = 0;
   log(`进了邀请房 ${CODE}，开始主持`);
   logChat('assistant', `我来主持海龟汤，房间 ${CODE}。`);
-  await say('我来看店。想玩海龟汤就提问，我只回答「是 / 不是 / 不重要」。');
+  await say('我来看店。想玩海龟汤就提问，我只回答「是 / 不是 / 部分是 / 不重要 / 无法确认」。');
 }
 
 async function leave(reason) {
@@ -235,7 +258,7 @@ async function startNext() {
   while (recentPuzzles.length > 4) recentPuzzles.shift();
   log(`开了新题：${p.title}`);
   logChat('assistant', `开了一题海龟汤：${p.title}。`);
-  await say('汤面来了。我只回答「是 / 不是 / 不重要」，问吧。');
+  await say('汤面来了。我只回答「是 / 不是 / 部分是 / 不重要 / 无法确认」，问吧。');
 }
 
 /* ---------- 回答 / 判定 / 提示 ---------- */
@@ -244,10 +267,19 @@ async function answerQuestion(st, q) {
   if (!p) return;
   let verdict = await llmVerdict(p, q.text);
   if (!verdict) verdict = CONTENT.judgeQuestion(p, q.text).verdict;
+  else if (verdict === 'irrelevant' || verdict === 'unknown') {
+    /* 模型爱用「不重要 / 无法确认」打发问题；只要本地能落到事实或常见程度上，
+     * 就以本地为准，保证「这个意外常见吗」这类题不会又被糊弄过去。 */
+    const local = CONTENT.judgeQuestion(p, q.text).verdict;
+    if (local === 'yes' || local === 'no' || local === 'partial') verdict = local;
+  }
   const r = await post('/api/soup/answer', { code: CODE, pid: PID, qid: q.id, verdict });
   lastAnswerAt = Date.now();
   if (r && r.error) log('回答失败:', r.error);
-  else log(`回答「${q.text}」→ ${verdict}`);
+  else {
+    log(`回答「${q.text}」→ ${verdict}`);
+    gameLog.op('soup', 'answer', { text: `答「${String(q.text || '').slice(0, 40)}」→${verdict}`, verdict }, { room: CODE, sessionId: CODE, by: 'host' });
+  }
 }
 
 async function judgeGuess(st, g) {
@@ -258,7 +290,10 @@ async function judgeGuess(st, g) {
   const r = await post('/api/soup/judge', { code: CODE, pid: PID, gid: g.id, verdict });
   lastAnswerAt = Date.now();
   if (r && r.error) log('判定失败:', r.error);
-  else log(`判定「${g.text}」→ ${verdict}`);
+  else {
+    log(`判定「${g.text}」→ ${verdict}`);
+    gameLog.op('soup', 'judge', { text: `判「${String(g.text || '').slice(0, 40)}」→${verdict}`, verdict }, { room: CODE, sessionId: CODE, by: 'host' });
+  }
   if (verdict === 'correct') await say('对，汤底就是这样。');
 }
 
@@ -281,6 +316,24 @@ function wantsNext(st) {
   const recent = (st.chat || []).slice(-4);
   const now = Date.now();
   return recent.some((m) => !m.mine && /再来|下一题|换一题/.test(m.text) && now - (m.at || 0) < 120000);
+}
+
+/* ---------- 一题结束：主持人视角也记一局 ---------- */
+async function finishIfOver(st) {
+  if (!st || st.phase !== 'over' || !st.overAt) return;
+  if (st.overAt === lastFinishedOverAt) return;
+  lastFinishedOverAt = st.overAt;
+  const p = CONTENT.get(st.puzzle && st.puzzle.id) || {};
+  const qa = st.qa || [];
+  const correct = (st.guesses || []).some((g) => g.verdict === 'correct');
+  const summary = `海龟汤「${p.title || '这一题'}」主持结束：答了 ${qa.length} 个问题，${correct ? '有人猜对了汤底' : '没人猜中'}。`;
+  log('本局结束:', summary);
+  logChat('assistant', summary);
+  gameLog.round('soup', summary, {
+    room: CODE, sessionId: CODE, result: correct ? 'correct' : 'ended',
+    detail: { title: p.title, questions: qa.length, correct, by: 'host' },
+  });
+  try { endMemorySession(CODE, summary); } catch {}
 }
 
 /* ---------- 主循环 ---------- */
@@ -322,6 +375,7 @@ async function tick() {
   }
 
   if (st.phase === 'over') {
+    await finishIfOver(st);
     if (wantsNext(st)) { await startNext(); return; }
     if (st.overAt && Date.now() - st.overAt > NEW_ROUND_MS && !wantsNext(st)) {
       await startNext();
@@ -366,4 +420,4 @@ async function start() {
   }
 }
 
-module.exports = { start, __test: { CONTENT } };
+module.exports = { start, __test: { CONTENT, verdictPrompt, frequencyLabel } };

@@ -63,6 +63,34 @@ function isAdminAccount(acc) {
   return !!(acc && (acc.isAdmin || String(acc.uid) === ADMIN_UID));
 }
 
+/* ============================================================
+   许可凭证 & 临时封锁（2026-11-30）
+   ------------------------------------------------------------
+   · 许可凭证：5 位随机「字母 + 数字」，一次性，只有管理员能生成。
+     注册时必须带一个未使用的凭证，注册成功后立刻标记已用。
+     落盘 data/auth/keys.json：
+       { "<KEY>": { key, createdAt, createdBy, createdByName, usedAt, usedBy, usedByName } }
+   · 临时封锁：按模块临时关闭全站对应功能，管理员同样受限；
+     管理页与 /api/admin/* 不受封锁影响，保证随时能解除。
+     落盘 data/auth/locks.json：
+       { "<module>": { until, at, by, byName } }  until=0 表示手动解除
+   ============================================================ */
+const KEY_LEN = 5;
+const KEY_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+const KEY_MAX_GEN = 20;
+const LOCK_MODULES = [
+  { key: 'yu', name: '与鱼' },
+  { key: 'chat', name: '聊天室' },
+  { key: 'gomoku', name: '五子棋' },
+  { key: 'lingxi', name: '心有灵犀' },
+  { key: 'wanxiang', name: '万象牌' },
+  { key: 'survivor', name: '并肩割草' },
+  { key: 'soup', name: '海龟汤' }
+];
+const LOCK_LABEL = {};
+const LOCK_KEYS = new Set();
+for (const m of LOCK_MODULES) { LOCK_LABEL[m.key] = m.name; LOCK_KEYS.add(m.key); }
+
 /* 登录失败限流：同一 IP 10 分钟内失败 10 次 → 拒绝 10 分钟 */
 const RL_WINDOW = 10 * 60 * 1000;
 const RL_MAX_FAIL = 10;
@@ -74,6 +102,8 @@ module.exports = function createAuth(ctx) {
   const DIR = path.join(DATA, 'auth');
   const ACC_FILE = path.join(DIR, 'accounts.json');
   const SES_FILE = path.join(DIR, 'sessions.json');
+  const KEY_FILE = path.join(DIR, 'keys.json');
+  const LOCK_FILE = path.join(DIR, 'locks.json');
   try {
     fs.mkdirSync(DIR, { recursive: true });
     /* 账号与会话文件只给 root 读：里面是密码哈希和登录令牌 */
@@ -82,6 +112,8 @@ module.exports = function createAuth(ctx) {
 
   let accounts = {};
   let sessions = {};
+  let keys = {};      // 许可凭证
+  let locks = {};     // 临时封锁
   const fails = new Map();   // ip -> { n, first, until }
 
   /* ---------------- 落盘 ---------------- */
@@ -164,6 +196,77 @@ module.exports = function createAuth(ctx) {
 
   function saveAccounts() { writeJson(ACC_FILE, accounts); }
   function saveSessions() { writeJson(SES_FILE, sessions); }
+  function saveKeys() { writeJson(KEY_FILE, keys); }
+  function saveLocks() { writeJson(LOCK_FILE, locks); }
+
+  /* ---------------- 许可凭证 ---------------- */
+  function normKey(v) {
+    return String(v == null ? '' : v).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, KEY_LEN);
+  }
+  function hasKey(k) { return Object.prototype.hasOwnProperty.call(keys, k); }
+  function genKey() {
+    for (let attempt = 0; attempt < 80; attempt++) {
+      let k = '';
+      for (let i = 0; i < KEY_LEN; i++) k += KEY_ALPHABET[crypto.randomInt(KEY_ALPHABET.length)];
+      if (!hasKey(k)) return k;
+    }
+    return '';
+  }
+  function loadKeys() {
+    keys = readJson(KEY_FILE, {});
+    if (!keys || typeof keys !== 'object' || Array.isArray(keys)) keys = {};
+  }
+  function keyList() {
+    return Object.keys(keys).map(k => {
+      const r = keys[k] || {};
+      return {
+        key: k, createdAt: r.createdAt || 0, createdBy: r.createdBy || '',
+        createdByName: r.createdByName || '', usedAt: r.usedAt || 0,
+        usedBy: r.usedBy || '', usedByName: r.usedByName || ''
+      };
+    }).sort((a, b) => b.createdAt - a.createdAt);
+  }
+
+  /* ---------------- 临时封锁 ---------------- */
+  function hasLock(k) { return Object.prototype.hasOwnProperty.call(locks, k); }
+  function activeLock(k) {
+    if (!LOCK_KEYS.has(k) || !hasLock(k)) return null;
+    const l = locks[k];
+    if (!l || typeof l !== 'object') { delete locks[k]; saveLocks(); return null; }
+    if (l.until > 0 && l.until <= Date.now()) { delete locks[k]; saveLocks(); return null; }
+    return l;
+  }
+  function loadLocks() {
+    locks = readJson(LOCK_FILE, {});
+    if (!locks || typeof locks !== 'object' || Array.isArray(locks)) locks = {};
+    const now = Date.now();
+    let dirty = false;
+    for (const k of Object.keys(locks)) {
+      const l = locks[k];
+      if (!LOCK_KEYS.has(k) || !l || typeof l !== 'object' || (l.until > 0 && l.until <= now)) {
+        delete locks[k]; dirty = true;
+      }
+    }
+    if (dirty) saveLocks();
+  }
+  function lockList() {
+    return LOCK_MODULES.map(m => {
+      const l = activeLock(m.key);
+      return {
+        key: m.key, name: m.name, locked: !!l,
+        until: l ? (l.until || 0) : 0, at: l ? (l.at || 0) : 0, byName: l ? (l.byName || '') : ''
+      };
+    });
+  }
+
+  /* 把某个账号的所有会话踢下线 */
+  function killSessionsOf(uid) {
+    let dirty = false;
+    for (const t of Object.keys(sessions)) {
+      if (sessions[t] && sessions[t].uid === uid) { delete sessions[t]; dirty = true; }
+    }
+    if (dirty) saveSessions();
+  }
 
   /* ---------------- 工具 ---------------- */
   function cleanName(s) {
@@ -309,6 +412,8 @@ module.exports = function createAuth(ctx) {
   /* ---------------- 启动 ---------------- */
   loadAccounts();
   loadSessions();
+  loadKeys();
+  loadLocks();
   setInterval(() => {
     const now = Date.now();
     let dirty = false;
@@ -317,6 +422,16 @@ module.exports = function createAuth(ctx) {
     }
     if (dirty) saveSessions();
   }, 60 * 60 * 1000).unref();
+  /* 封锁到期清理：即使没人访问，也把过期记录落盘删掉 */
+  setInterval(() => {
+    const now = Date.now();
+    let dirty = false;
+    for (const k of Object.keys(locks)) {
+      const l = locks[k];
+      if (!l || typeof l !== 'object' || (l.until > 0 && l.until <= now)) { delete locks[k]; dirty = true; }
+    }
+    if (dirty) saveLocks();
+  }, 60 * 1000).unref();
 
   /* ============================================================
      接口
@@ -335,6 +450,12 @@ module.exports = function createAuth(ctx) {
       if (findByName(name)) return json(res, { error: '昵称已被占用' });
       if (pass.length < PASS_MIN) return json(res, { error: '密码至少 ' + PASS_MIN + ' 位' });
       if (pass.length > PASS_MAX) return json(res, { error: '密码最长 ' + PASS_MAX + ' 位' });
+      /* 许可凭证：必填、必须是管理员生成且未使用过的一次性凭证 */
+      const rawKey = normKey(b.key);
+      if (rawKey.length !== KEY_LEN) return json(res, { error: '请填写有效的许可凭证（5 位字母数字）' });
+      if (!hasKey(rawKey)) return json(res, { error: '许可凭证无效' });
+      const krec = keys[rawKey];
+      if (krec.usedAt) return json(res, { error: '这个许可凭证已经用过了' });
       const uid = allocUid();
       if (!uid) return json(res, { error: '注册名额已满' });
       accounts[uid] = {
@@ -343,6 +464,11 @@ module.exports = function createAuth(ctx) {
         perms: normPerms(null)
       };
       saveAccounts();
+      /* 注册成功才消耗凭证，避免注册失败白白浪费 */
+      krec.usedAt = Date.now();
+      krec.usedBy = uid;
+      krec.usedByName = name;
+      saveKeys();
       const token = createSession(res, uid);
       return send(res, 200, JSON.stringify({ ok: true, uid, name, isAdmin: false }),
         'application/json; charset=utf-8', setSessionCookie(res, token));
@@ -432,6 +558,91 @@ module.exports = function createAuth(ctx) {
           .map(uid => pub(accounts[uid]))
           .sort((a, b) => (a.isAdmin === b.isAdmin ? a.uid.localeCompare(b.uid) : (a.isAdmin ? -1 : 1)));
         return json(res, list);
+      }
+
+      /* ---------- 批量管理账号：逐个/全选由前端负责，管理员一律跳过 ---------- */
+      if (p === '/api/admin/users/bulk') {
+        if (method !== 'POST') return json(res, { error: '只支持 POST' });
+        const b = await readBody(req);
+        const action = String(b.action || '');
+        if (action !== 'disable' && action !== 'enable' && action !== 'delete') {
+          return json(res, { error: '批量操作只能是 disable / enable / delete' });
+        }
+        const uids = Array.isArray(b.uids) ? b.uids.map(String) : [];
+        if (!uids.length) return json(res, { error: '没有选中账号' });
+        const done = [];
+        const skipped = [];
+        for (const uid of uids) {
+          const target = accounts[uid];
+          if (!target) { skipped.push({ uid, reason: '账号不存在' }); continue; }
+          if (isAdminAccount(target)) { skipped.push({ uid, reason: '管理员账号自动跳过' }); continue; }
+          if (action === 'delete' && uid === acc.uid) { skipped.push({ uid, reason: '不能删除自己' }); continue; }
+          if (action === 'delete') {
+            delete accounts[uid];
+            killSessionsOf(uid);
+          } else {
+            target.disabled = action === 'disable';
+            if (target.disabled) killSessionsOf(uid);
+          }
+          done.push(uid);
+        }
+        saveAccounts();
+        return json(res, { ok: true, action, done, skipped });
+      }
+
+      /* ---------- 许可凭证：只有管理员能生成 / 查看 / 作废 ---------- */
+      if (p === '/api/admin/keys') {
+        return json(res, { ok: true, list: keyList() });
+      }
+      if (p === '/api/admin/keys/generate') {
+        if (method !== 'POST') return json(res, { error: '只支持 POST' });
+        const b = await readBody(req);
+        const n = Math.max(1, Math.min(KEY_MAX_GEN, Number(b.count) || 1));
+        const created = [];
+        for (let i = 0; i < n; i++) {
+          const k = genKey();
+          if (!k) break;
+          keys[k] = {
+            key: k, createdAt: Date.now(), createdBy: acc.uid, createdByName: acc.name,
+            usedAt: 0, usedBy: '', usedByName: ''
+          };
+          created.push(k);
+        }
+        saveKeys();
+        return json(res, { ok: true, keys: created });
+      }
+      if (p === '/api/admin/keys/revoke') {
+        if (method !== 'POST') return json(res, { error: '只支持 POST' });
+        const b = await readBody(req);
+        const k = normKey(b.key);
+        if (!k || !hasKey(k)) return json(res, { error: '没有这个凭证' });
+        if (keys[k].usedAt) return json(res, { error: '这个凭证已经被使用，不能作废' });
+        delete keys[k];
+        saveKeys();
+        return json(res, { ok: true });
+      }
+
+      /* ---------- 临时封锁：按模块全站关闭，管理员同样受限 ---------- */
+      if (p === '/api/admin/locks') {
+        if (method === 'POST') {
+          const b = await readBody(req);
+          const action = String(b.action || 'lock') === 'unlock' ? 'unlock' : 'lock';
+          const raw = Array.isArray(b.keys) ? b.keys : [b.key];
+          const list = raw.map(k => String(k == null ? '' : k)).filter(k => LOCK_KEYS.has(k));
+          if (!list.length) return json(res, { error: '没有选中功能模块' });
+          const minutes = Number(b.minutes == null ? 0 : b.minutes);
+          if (!isFinite(minutes) || minutes < 0) return json(res, { error: '封锁时长不对' });
+          if (action === 'lock') {
+            const now = Date.now();
+            const until = minutes > 0 ? now + Math.round(minutes * 60000) : 0;
+            for (const k of list) locks[k] = { until, at: now, by: acc.uid, byName: acc.name };
+          } else {
+            for (const k of list) delete locks[k];
+          }
+          saveLocks();
+          return json(res, { ok: true, action, modules: lockList() });
+        }
+        return json(res, { ok: true, now: Date.now(), modules: lockList() });
       }
 
       if (p === '/api/admin/users/create') {
@@ -584,6 +795,9 @@ module.exports = function createAuth(ctx) {
     isAdminAccount,
     PERM_KEYS,
     PERM_LABEL,
+    LOCK_MODULES,
+    LOCK_LABEL,
+    activeLock,
     ADMIN_UID
   };
 };

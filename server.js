@@ -54,6 +54,7 @@ const https = require('https');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const zlib = require('zlib');
 const { URL } = require('url');
 const { Room, MAX_PLAYERS, previewCardDesc } = require('./engine.js');
 const CONTENT = require('./content.js');
@@ -613,8 +614,9 @@ function sharedDigest(maxAgeMin = 180) {
       if (Number.isFinite(t) && now - t < maxAgeMin * 60 * 1000) {
         const mins = Math.round((now - t) / 60000);
         const when = mins < 1 ? '刚刚' : mins < 60 ? `${mins} 分钟前` : `${Math.round(mins / 60)} 小时前`;
-        const kind = obj.lastGame.type === 'gomoku' ? '五子棋' : '游戏';
-        bits.push(`【${when}的一局${kind}】${obj.lastGame.text}`);
+        const kind = obj.lastGame.gameName || (obj.lastGame.type === 'gomoku' ? '五子棋' : '游戏');
+        const raw = String(obj.lastGame.text || '').replace(/^[^：:]{1,12}(这局|这一局)(结束|通关)了?[：:]/, '').trim();
+        bits.push(`【${when}的一局${kind}】${raw}`);
       }
     }
     if (Array.isArray(obj.notes)) {
@@ -775,9 +777,33 @@ const MIME = {
   '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp',
   '.mp3': 'audio/mpeg', '.txt': 'text/plain; charset=utf-8'
 };
+/* 文本类响应按需 gzip：万象牌 /game 单页 148KB、割草 20+ 个脚本合计 2MB+，
+ * 手机 4G 下未压缩首屏要 5~6 秒；gzip 后约 1/4。
+ * 只压缩 >=1KB 的文本类型；SSE / 视频 Range / 二进制图片不走这里，行为不变。 */
+const GZ_TYPES = /^(text\/|application\/(json|javascript|svg\+xml)|image\/svg)/i;
 function send(res, code, body, type, extra) {
-  res.writeHead(code, Object.assign({ 'Content-Type': type || 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }, extra || {}));
-  res.end(body);
+  const ctype = type || 'application/json; charset=utf-8';
+  const headers = Object.assign({ 'Content-Type': ctype, 'Cache-Control': 'no-store' }, extra || {});
+  const req = res.req;
+  const ae = req && req.headers ? String(req.headers['accept-encoding'] || '') : '';
+  const buf = Buffer.isBuffer(body) ? body : Buffer.from(body == null ? '' : String(body));
+  if (code !== 200 || buf.length < 1024 || !/\bgzip\b/i.test(ae) || !GZ_TYPES.test(ctype)) {
+    res.writeHead(code, headers);
+    return res.end(buf);
+  }
+  headers['Vary'] = 'Accept-Encoding';
+  zlib.gzip(buf, { level: 6 }, (err, gz) => {
+    if (res.writableEnded || res.destroyed) return;
+    if (err) {
+      headers['Content-Length'] = buf.length;
+      res.writeHead(code, headers);
+      return res.end(buf);
+    }
+    headers['Content-Encoding'] = 'gzip';
+    headers['Content-Length'] = gz.length;
+    res.writeHead(code, headers);
+    res.end(gz);
+  });
 }
 function json(res, obj) { send(res, 200, JSON.stringify(obj)); }
 function readBody(req, limit) {
@@ -1114,42 +1140,94 @@ function serveStatic(res, rel) {
 
 /* ================= 路由 ================= */
 /* ============================================================
-   全局登录守卫（2026-11-28）
+   全局登录守卫（2026-11-30 改为默认全拦）
    ------------------------------------------------------------
-   页面：未登录 → 302 到 /login.html?next=<原路径>
-   接口：未登录 → 401 {error:'请先登录'}
-   本机回环（127.0.0.1 / ::1 / ::ffff:127.0.0.1）一律放行：
-     yufish.js 常驻本机，固定用 code=0000、不带 cookie 调 /api/yu/*，
-     拦了它「与鱼」就哑了 —— 这是硬约束。
+   除登录页 / 注册页 / 封锁提示页 / 登录注册接口 / 必要静态资源外，
+   所有页面与接口都必须先登录；直接输地址访问 /survivor、/soup 等同样拦截。
+     · 页面：未登录 → 302 到 /login.html?next=<原路径>
+     · 接口：未登录 → 401 {error:'请先登录'}
+   本机回环只对「与鱼」接口放行：yufish.js 常驻本机，固定用 code=0000、
+   不带 cookie 调 /api/yu/*，拦了它「与鱼」就哑了 —— 这是硬约束。
    静态资源（css / js / 音乐 / 上传文件 / yu-f 附件）不拦：
-     反正页面本身已经 302，资源拦了只会让登录页自己加载不出来。
+     页面本身已经 302，资源拦了只会让登录页自己加载不出来。
    ============================================================ */
 function isLocalReq(req) {
   const a = req.socket && req.socket.remoteAddress;
   return a === '127.0.0.1' || a === '::1' || a === '::ffff:127.0.0.1';
 }
-const GUARD_PAGES = new Set([
+/* 无需登录即可访问的页面 */
+const PUBLIC_PAGES = new Set([
+  '/login', '/login.html',
+  '/register', '/register.html',
+  '/locked', '/locked.html'
+]);
+/* 所有「页面型」路径：显式列出的 + 任何 .html 文件 */
+const PAGE_PATHS = new Set([
   '/', '/index.html',
   '/yu', '/yu.html',
   '/chat', '/chat.html',
   '/gomoku', '/gomoku.html',
   '/game', '/game/', '/game/index.html',
   '/lingxi', '/lingxi/', '/lingxi/index.html',
-  /* 2026-11-28 新增小游戏：与其它板块一致，未登录一律回登录页 */
   '/survivor', '/survivor/', '/survivor/index.html',
-  '/soup', '/soup/', '/soup/index.html'
+  '/soup', '/soup/', '/soup/index.html',
+  '/account', '/account.html',
+  '/admin', '/admin.html'
 ]);
-const GUARD_API_PREFIX = [
+function isPagePath(p) {
+  return PAGE_PATHS.has(p) || /\.html$/i.test(p);
+}
+/* 本机常驻服务（yufish / agent-bot 各场景）的免登录白名单：
+   它们固定用 127.0.0.1、不带 cookie 调各类功能接口，拦了就会哑掉。
+   只放行这些「用起来」的模块接口；账号 / 管理 / 设置类接口仍要求登录。
+   外部设备访问时 remoteAddress 不是回环地址，因此不受这条影响。 */
+const LOCAL_SERVICE_API = [
   '/api/yu/', '/api/room/', '/api/go/', '/api/lx/',
-  '/api/chat', '/api/mood', '/api/action', '/api/state', '/api/upload', '/api/settings/',
-  /* 同一类「用起来」的接口，一并拦住，避免未登录还能从控制台踢馆 */
-  '/api/join', '/api/act', '/api/restart', '/api/stream',
-  /* 新增小游戏的接口 */
-  '/api/survivor/', '/api/soup/',
-  /* 图鉴是只读快照，但仍是「有内容」的接口：未登录不该拿到整份卡表。
-     权限表里它归 games（登录但 games=false 时仍 403），这里补登录守卫。 */
-  '/api/codex'
+  '/api/action', '/api/join', '/api/act', '/api/state',
+  '/api/restart', '/api/stream', '/api/chat', '/api/mood', '/api/codex',
+  '/api/survivor/', '/api/soup/'
 ];
+function isTrustedLocalApi(req, p) {
+  if (!isLocalReq(req)) return false;
+  return LOCAL_SERVICE_API.some(pre => p === pre || p.startsWith(pre));
+}
+
+/* ============================================================
+   临时封锁守卫（2026-11-30）
+   ------------------------------------------------------------
+   管理员在后台按模块封锁全站功能，封锁期间管理员也不能用。
+   管理页 / 管理接口 / 登录接口不受封锁影响，保证随时能解除。
+   页面 → /locked.html?m=<module>；接口 → 503。
+   ============================================================ */
+const LOCK_PAGE_MAP = new Map([
+  ['/yu', 'yu'], ['/yu.html', 'yu'],
+  ['/chat', 'chat'], ['/chat.html', 'chat'],
+  ['/gomoku', 'gomoku'], ['/gomoku.html', 'gomoku'],
+  ['/game', 'wanxiang'], ['/game/index.html', 'wanxiang'],
+  ['/lingxi', 'lingxi'], ['/lingxi/index.html', 'lingxi'],
+  ['/survivor', 'survivor'], ['/survivor/index.html', 'survivor'],
+  ['/soup', 'soup'], ['/soup/index.html', 'soup']
+]);
+const LOCK_API_MAP = [
+  ['/api/yu/', 'yu'],
+  ['/api/room/', 'chat'], ['/api/chat', 'chat'],
+  ['/api/go/', 'gomoku'],
+  ['/api/lx/', 'lingxi'],
+  ['/api/action', 'wanxiang'], ['/api/join', 'wanxiang'], ['/api/act', 'wanxiang'],
+  ['/api/state', 'wanxiang'], ['/api/restart', 'wanxiang'], ['/api/stream', 'wanxiang'],
+  ['/api/codex', 'wanxiang'],
+  ['/api/survivor/', 'survivor'],
+  ['/api/soup/', 'soup']
+];
+function lockNeedOf(p) {
+  const pageKey = LOCK_PAGE_MAP.get(p);
+  if (pageKey) return pageKey;
+  if (!p.startsWith('/api/')) return '';
+  for (const rule of LOCK_API_MAP) {
+    if (p === rule[0] || p.startsWith(rule[0])) return rule[1];
+  }
+  return '';
+}
 
 /* ============================================================
    功能权限守卫（2026-11-28）
@@ -1195,21 +1273,32 @@ const server = http.createServer(safe(async (req, res) => {
   const u = new URL(req.url, 'http://' + (req.headers.host || 'x'));
   const p = u.pathname.replace(/\/+$/, '') || '/';
 
-  /* ---------- 登录守卫 ---------- */
-  if (GUARD_PAGES.has(p) || GUARD_PAGES.has(u.pathname)) {
+  /* ---------- 登录守卫（默认全拦，只放行登录 / 注册 / 与鱼本机调用） ---------- */
+  if (isPagePath(p) && !PUBLIC_PAGES.has(p) && !PUBLIC_PAGES.has(u.pathname)) {
     if (!AUTH.userOf(req)) {
       const next = encodeURIComponent(u.pathname + (u.search || ''));
       return AUTH.redirect(res, '/login.html?next=' + next);
     }
-  } else if (p.startsWith('/api/') && !p.startsWith('/api/auth/')) {
-    const guarded = GUARD_API_PREFIX.some(pre => p === pre || p.startsWith(pre));
-    if (guarded && !isLocalReq(req) && !AUTH.userOf(req)) {
+  } else if (p.startsWith('/api/') && !p.startsWith('/api/auth/') && !isTrustedLocalApi(req, p)) {
+    if (!AUTH.userOf(req)) {
       return send(res, 401, JSON.stringify({ error: '请先登录' }), 'application/json; charset=utf-8');
     }
   }
 
+  /* ---------- 临时封锁守卫（管理员同样受限；管理页与登录接口不受影响） ---------- */
+  {
+    const lockKey = lockNeedOf(p);
+    if (lockKey && AUTH.activeLock(lockKey)) {
+      if (p.startsWith('/api/')) {
+        return send(res, 503, JSON.stringify({ error: '「' + AUTH.LOCK_LABEL[lockKey] + '」正在维护，暂时不可用' }),
+          'application/json; charset=utf-8');
+      }
+      return AUTH.redirect(res, '/locked.html?m=' + encodeURIComponent(lockKey));
+    }
+  }
+
   /* ---------- 功能权限守卫 ---------- */
-  if (!isLocalReq(req)) {
+  {
     const need = permNeedOf(p);
     if (need) {
       const acc = AUTH.userOf(req);
@@ -1240,6 +1329,7 @@ const server = http.createServer(safe(async (req, res) => {
   /* ---------- 账号页（/account 与 /admin 需登录，/admin 还要管理员） ---------- */
   if (p === '/login' || p === '/login.html') return serveStatic(res, 'login.html');
   if (p === '/register' || p === '/register.html') return serveStatic(res, 'register.html');
+  if (p === '/locked' || p === '/locked.html') return serveStatic(res, 'locked.html');
   if (p === '/account' || p === '/account.html') {
     if (!AUTH.pageAccess(req, res, 'user')) return;
     return serveStatic(res, 'account.html');

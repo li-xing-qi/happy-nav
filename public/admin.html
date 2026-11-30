@@ -4,40 +4,121 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0,viewport-fit=cover">
 <meta name="theme-color" content="#ffffff">
-<title>用户管理 · 和鱼的开心导航</title>
+<title>管理后台 · 和鱼的开心导航</title>
 <link rel="stylesheet" href="/auth.css">
 </head>
 <body>
 <div class="wrap wide">
   <div class="top">
-    <span class="logo">和</span><b>用户管理</b>
+    <span class="logo">和</span><b>管理后台</b>
     <a class="back" href="/">← 回大厅</a>
   </div>
 
-  <div class="card">
-    <h1>用户管理</h1>
-    <p class="lead">每一行两个入口：「切换至此账号」直接以这个身份继续用；「管理此账号」展开停用、重置密码、权限设置。停用或重置密码会立刻把这人的登录踢下线；删除不可恢复。</p>
+  <!-- 一行导航：账号管理 / 账号生成 / 封锁管理 -->
+  <nav class="admin-nav" role="tablist">
+    <button type="button" class="nav-item active" data-tab="accounts">账号管理</button>
+    <button type="button" class="nav-item" data-tab="generate">账号生成</button>
+    <button type="button" class="nav-item" data-tab="lock">封锁管理</button>
+  </nav>
 
-    <div class="row" style="margin-top:18px;align-items:flex-end;gap:10px">
-      <div style="flex:1 1 160px">
-        <label class="f" for="nname" style="margin-top:0">新账号昵称</label>
-        <input class="f" id="nname" maxlength="16" placeholder="昵称">
+  <!-- ================= 账号管理 ================= -->
+  <div class="tabpane" data-pane="accounts">
+    <div class="card">
+      <h1>账号管理</h1>
+      <p class="lead">每一行两个入口：「切换至此账号」直接以这个身份继续用；「管理此账号」展开停用、重置密码、权限设置。停用或重置密码会立刻把这人的登录踢下线；删除不可恢复。</p>
+
+      <div class="sec-t">全部账号 <span id="cnt" class="muted"></span></div>
+      <div class="bulkbar">
+        <button type="button" class="btn ghost sm" id="selall">全选</button>
+        <button type="button" class="btn ghost sm" id="selnone">全不选</button>
+        <span class="muted" id="selcnt">已选 0 个</span>
+        <span class="bulkgap"></span>
+        <button type="button" class="btn ghost sm" id="bulkOff">批量停用</button>
+        <button type="button" class="btn ghost sm" id="bulkOn">批量启用</button>
+        <button type="button" class="btn danger sm" id="bulkDel">批量删除</button>
       </div>
-      <div style="flex:1 1 160px">
-        <label class="f" for="npass" style="margin-top:0">密码</label>
-        <input class="f" id="npass" placeholder="至少 4 位">
-      </div>
-      <button type="button" class="btn sm" id="create" style="padding:11px 16px">开个新号</button>
+      <div class="hint">批量操作只针对普通账号；管理员账号不会被勾选，全选时也会自动排除，服务端同样会跳过。单个账号仍可在右侧「管理此账号」里单独操作。</div>
+
+      <table class="tbl">
+        <thead><tr><th class="chk-cell"><input type="checkbox" id="allchk" aria-label="全选普通账号"></th><th>ID</th><th>昵称</th><th>身份</th><th>状态</th><th>最后登录</th><th>操作</th></tr></thead>
+        <tbody id="rows"><tr><td colspan="7" class="muted" style="padding:16px 6px">正在读取…</td></tr></tbody>
+      </table>
+      <div class="hint" style="margin-top:14px">切到别人的账号后，想回到管理员就退出登录、再用管理员 ID 登录。</div>
+      <div class="msg" id="msg"></div>
     </div>
-    <div class="msg" id="cmsg"></div>
+  </div>
 
-    <div class="sec-t">全部账号 <span id="cnt" class="muted"></span></div>
-    <table class="tbl">
-      <thead><tr><th>ID</th><th>昵称</th><th>身份</th><th>状态</th><th>最后登录</th><th>操作</th></tr></thead>
-      <tbody id="rows"><tr><td colspan="6" class="muted" style="padding:16px 6px">正在读取…</td></tr></tbody>
-    </table>
-    <div class="hint" style="margin-top:14px">切到别人的账号后，想回到管理员就退出登录、再用管理员 ID 登录。</div>
-    <div class="msg" id="msg"></div>
+  <!-- ================= 账号生成 ================= -->
+  <div class="tabpane hidden" data-pane="generate">
+    <div class="card">
+      <h1>生成账号</h1>
+      <p class="lead">管理员直接开号不需要许可凭证；玩家自助注册必须使用下面的许可凭证。新账号创建后即可用昵称或 ID 登录。</p>
+
+      <div class="row" style="margin-top:18px;align-items:flex-end;gap:10px">
+        <div style="flex:1 1 160px">
+          <label class="f" for="nname" style="margin-top:0">新账号昵称</label>
+          <input class="f" id="nname" maxlength="16" placeholder="昵称">
+        </div>
+        <div style="flex:1 1 160px">
+          <label class="f" for="npass" style="margin-top:0">密码</label>
+          <input class="f" id="npass" placeholder="至少 4 位">
+        </div>
+        <button type="button" class="btn sm" id="create" style="padding:11px 16px">开个新号</button>
+      </div>
+      <div class="msg" id="cmsg"></div>
+    </div>
+
+    <div class="card" style="margin-top:18px">
+      <h1>生成许可凭证</h1>
+      <p class="lead">5 位随机字母数字，一次性使用，只有管理员能生成。生成后发给对方，对方注册时填入即可；注册成功后自动失效。</p>
+
+      <div class="row" style="margin-top:18px;align-items:flex-end;gap:10px">
+        <div style="flex:0 0 120px">
+          <label class="f" for="keycount" style="margin-top:0">数量</label>
+          <input class="f" id="keycount" type="number" min="1" max="20" value="1">
+        </div>
+        <button type="button" class="btn sm" id="genkey" style="padding:11px 16px">生成凭证</button>
+        <button type="button" class="btn ghost sm" id="copyall" style="padding:11px 16px">复制全部未使用</button>
+      </div>
+      <div class="msg" id="kmsg"></div>
+      <div class="passout hidden" id="keyout"></div>
+
+      <div class="sec-t">未使用 <span id="keycnt" class="muted"></span></div>
+      <div id="keylist" class="keylist"><div class="muted" style="padding:10px 0">正在读取…</div></div>
+
+      <div class="sec-t">使用记录</div>
+      <div id="keyused" class="keylist muted">正在读取…</div>
+    </div>
+  </div>
+
+  <!-- ================= 封锁管理 ================= -->
+  <div class="tabpane hidden" data-pane="lock">
+    <div class="card">
+      <h1>临时封锁</h1>
+      <p class="lead">按模块临时关闭全站功能。封锁期间包括管理员在内所有人都无法使用对应功能；本页不受封锁影响，可以随时手动解除，也可以设定时间到期自动解除。</p>
+
+      <div class="row" style="margin-top:18px;align-items:flex-end;gap:10px">
+        <div style="flex:0 0 160px">
+          <label class="f" for="lockminutes" style="margin-top:0">封锁时长</label>
+          <select class="f" id="lockminutes">
+            <option value="10">10 分钟</option>
+            <option value="30" selected>30 分钟</option>
+            <option value="60">1 小时</option>
+            <option value="360">6 小时</option>
+            <option value="1440">24 小时</option>
+            <option value="0">永久（手动解除）</option>
+          </select>
+        </div>
+        <button type="button" class="btn sm" id="lockSel" style="padding:11px 16px">封锁选中</button>
+        <button type="button" class="btn ghost sm" id="unlockSel" style="padding:11px 16px">解除选中</button>
+        <button type="button" class="btn ghost sm" id="lockAll" style="padding:11px 16px">全部封锁</button>
+        <button type="button" class="btn ghost sm" id="unlockAll" style="padding:11px 16px">全部解除</button>
+      </div>
+      <div class="msg" id="lmsg"></div>
+
+      <div class="sec-t">功能模块 <span class="muted">（勾选后可批量操作）</span></div>
+      <div id="locklist" class="locklist"><div class="muted" style="padding:10px 0">正在读取…</div></div>
+    </div>
   </div>
 </div>
 
@@ -59,6 +140,10 @@
     var d=new Date(ts),p=function(n){return (n<10?'0':'')+n;};
     return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+' '+p(d.getHours())+':'+p(d.getMinutes());
   }
+  function fmtFull(ts){
+    var d=new Date(ts),p=function(n){return (n<10?'0':'')+n;};
+    return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+' '+p(d.getHours())+':'+p(d.getMinutes())+':'+p(d.getSeconds());
+  }
   function msg(el,t,bad){var e=$(el);e.textContent=t;e.className='msg'+(bad?' bad':'');}
   function pmsg(row,t,bad){var e=row.querySelector('[data-pmsg]');if(!e)return;e.textContent=t;e.className='pmsg'+(bad?' bad':'');}
   function isAdminUser(u){return !!(u.isAdmin||String(u.uid)===ADMIN_UID);}
@@ -72,13 +157,34 @@
     return j;
   }
 
-  /* ---------------- 二级面板 ---------------- */
+  function copyText(text,btn){
+    var done=function(){if(!btn)return;btn.textContent='已复制';setTimeout(function(){btn.textContent='复制';},1500);};
+    try{
+      if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(text).then(done,function(){});return;}
+    }catch(e){}
+    var ta=document.createElement('textarea');ta.value=text;document.body.appendChild(ta);ta.select();
+    try{if(document.execCommand('copy'))done();}catch(e){}
+    document.body.removeChild(ta);
+  }
+
+  /* ================= 导航 ================= */
+  var TAB_BTNS=Array.prototype.slice.call(document.querySelectorAll('.nav-item'));
+  function switchTab(name){
+    TAB_BTNS.forEach(function(b){b.classList.toggle('active',b.getAttribute('data-tab')===name);});
+    Array.prototype.slice.call(document.querySelectorAll('.tabpane')).forEach(function(p){
+      p.classList.toggle('hidden',p.getAttribute('data-pane')!==name);
+    });
+    if(name==='generate')loadKeys();
+    if(name==='lock')loadLocks();
+  }
+  TAB_BTNS.forEach(function(b){b.onclick=function(){switchTab(b.getAttribute('data-tab'));};});
+
+  /* ================= 账号二级面板 ================= */
   function panelHTML(u){
     var admin=isAdminUser(u);
     var perms=u.perms||{};
     var h='<div class="panel">';
 
-    /* 停用 / 启用 —— 管理员这一栏只放一行灰字 */
     h+='<div class="psec"><div class="ptitle">账号状态</div><div class="pbody">';
     if(admin){
       h+='<span class="pnote">管理员账号不可停用</span>';
@@ -88,14 +194,12 @@
     }
     h+='</div></div>';
 
-    /* 重置密码 —— 重置成 uid，成功后把新密码醒目地显示出来 */
     h+='<div class="psec"><div class="ptitle">重置密码</div><div class="pbody">';
     h+='<button type="button" class="btn ghost sm" data-p="reset">重置密码</button>';
     h+='<span class="pnote">重置成这个账号的 ID：<b class="mono-inline">'+esc(u.uid)+'</b></span>';
     h+='<div class="passout hidden" data-out></div>';
     h+='</div></div>';
 
-    /* 权限管理 —— 管理员固定全开、只读 */
     h+='<div class="psec"><div class="ptitle">权限管理</div><div class="pbody chks">';
     PERM_LABELS.forEach(function(it){
       h+='<label class="chk"><input type="checkbox" data-perm="'+it[0]+'"'+
@@ -109,7 +213,6 @@
     }
     h+='</div>';
 
-    /* 删除放最底下，红色；管理员和自己都不给 */
     if(!admin&&u.uid!==ME.uid){
       h+='<div class="pdanger"><button type="button" class="btn danger sm" data-p="del">删除此账号</button></div>';
     }
@@ -191,16 +294,57 @@
     };
   }
 
-  /* ---------------- 列表 ---------------- */
+  /* ================= 批量选择 ================= */
+  function allRowChks(){return Array.prototype.slice.call(document.querySelectorAll('#rows input.rowchk'));}
+  function selectableChks(){return allRowChks().filter(function(c){return !c.disabled;});}
+  function selectedUids(){return allRowChks().filter(function(c){return c.checked&&!c.disabled;}).map(function(c){return c.getAttribute('data-uid');});}
+  function refreshSel(){
+    var all=selectableChks();
+    var sel=selectedUids().length;
+    $('selcnt').textContent='已选 '+sel+' / '+all.length+' 个普通账号';
+    var allBox=$('allchk');
+    allBox.checked=all.length>0&&all.every(function(c){return c.checked;});
+    allBox.indeterminate=sel>0&&sel<all.length;
+  }
+  $('allchk').onchange=function(){
+    var on=$('allchk').checked;
+    selectableChks().forEach(function(c){c.checked=on;});
+    refreshSel();
+  };
+  $('selall').onclick=function(){selectableChks().forEach(function(c){c.checked=true;});refreshSel();};
+  $('selnone').onclick=function(){allRowChks().forEach(function(c){c.checked=false;});refreshSel();};
+
+  async function bulk(action,word){
+    var uids=selectedUids();
+    if(!uids.length){msg('msg','先勾选要处理的普通账号',1);return;}
+    var tip='确定批量'+word+' '+uids.length+' 个账号？';
+    if(action==='delete')tip+='删除不可恢复。';
+    else if(action==='disable')tip+='会立刻把这些人的登录踢下线。';
+    if(!confirm(tip))return;
+    var r=await call('/api/admin/users/bulk',{action:action,uids:uids});
+    if(!r)return;
+    if(r.error){msg('msg',r.error,1);return;}
+    var t='已'+word+' '+r.done.length+' 个账号';
+    if(r.skipped&&r.skipped.length)t+='；自动跳过 '+r.skipped.length+' 个（管理员或无效账号）';
+    msg('msg',t,false);
+    load();
+  }
+  $('bulkOff').onclick=function(){bulk('disable','停用');};
+  $('bulkOn').onclick=function(){bulk('enable','启用');};
+  $('bulkDel').onclick=function(){bulk('delete','删除');};
+
+  /* ================= 账号列表 ================= */
   function render(list){
     $('cnt').textContent='（'+list.length+'）';
     var tbEl=$('rows');tbEl.innerHTML='';
-    if(!list.length){tbEl.innerHTML='<tr><td colspan="6" class="muted" style="padding:16px 6px">还没有账号</td></tr>';return;}
+    if(!list.length){tbEl.innerHTML='<tr><td colspan="7" class="muted" style="padding:16px 6px">还没有账号</td></tr>';refreshSel();return;}
     list.forEach(function(u){
       var admin=isAdminUser(u);
       var tr=document.createElement('tr');
       tr.className='urow';
       tr.innerHTML=
+        '<td data-l="选择" class="chk-cell"><input type="checkbox" class="rowchk" data-uid="'+esc(u.uid)+'"'+
+          (admin?' disabled title="管理员账号不参与批量操作"':'')+' aria-label="选择 '+esc(u.name)+'"></td>'+
         '<td data-l="ID" class="mono-cell">'+esc(u.uid)+'</td>'+
         '<td data-l="昵称">'+esc(u.name)+(u.uid===ME.uid?' <span class="muted">（我）</span>':'')+'</td>'+
         '<td data-l="身份">'+(admin?'<span class="tag adm">管理员</span>':'<span class="muted">普通</span>')+'</td>'+
@@ -213,7 +357,10 @@
 
       var pr=document.createElement('tr');
       pr.className='panel-row hidden';
-      pr.innerHTML='<td colspan="6">'+panelHTML(u)+'</td>';
+      pr.innerHTML='<td colspan="7">'+panelHTML(u)+'</td>';
+
+      var ck=tr.querySelector('.rowchk');
+      if(ck&&!ck.disabled)ck.onchange=refreshSel;
 
       tr.querySelector('[data-act="switch"]').onclick=async function(){
         if(!confirm('切换到「'+u.name+'」（'+u.uid+'）？切过去后你就以这人的身份使用本站。'))return;
@@ -230,8 +377,134 @@
       tbEl.appendChild(tr);
       tbEl.appendChild(pr);
     });
+    refreshSel();
   }
 
+  /* ================= 许可凭证 ================= */
+  function renderKeyList(list){
+    var box=$('keylist');
+    if(!list.length){box.innerHTML='<div class="muted" style="padding:10px 0">还没有未使用的凭证，点上面生成。</div>';return;}
+    box.innerHTML='';
+    list.forEach(function(k){
+      var row=document.createElement('div');
+      row.className='keyrow';
+      row.innerHTML='<code class="keycode">'+esc(k.key)+'</code>'+
+        '<span class="muted keymeta">'+fmt(k.createdAt)+' · '+esc(k.createdByName||'管理员')+'</span>'+
+        '<span class="keyacts"><button type="button" class="btn ghost sm" data-copy>复制</button>'+
+        '<button type="button" class="btn danger sm" data-revoke>作废</button></span>';
+      row.querySelector('[data-copy]').onclick=function(){copyText(k.key,this);};
+      row.querySelector('[data-revoke]').onclick=async function(){
+        if(!confirm('作废凭证 '+k.key+'？作废后无法再用于注册。'))return;
+        var r=await call('/api/admin/keys/revoke',{key:k.key});
+        if(!r)return;
+        if(r.error){alert(r.error);return;}
+        msg('kmsg','已作废 '+k.key);
+        loadKeys();
+      };
+      box.appendChild(row);
+    });
+  }
+  function renderUsed(list){
+    var box=$('keyused');
+    if(!list.length){box.textContent='还没有使用记录';return;}
+    box.innerHTML='';
+    list.slice(0,30).forEach(function(k){
+      var row=document.createElement('div');
+      row.className='keyrow used';
+      row.innerHTML='<code class="keycode">'+esc(k.key)+'</code>'+
+        '<span class="muted keymeta">已用于 '+esc(k.usedByName||k.usedBy||'—')+' · '+fmt(k.usedAt)+'</span>';
+      box.appendChild(row);
+    });
+  }
+  var UNUSED_KEYS=[];
+  async function loadKeys(){
+    var r=await call('/api/admin/keys');
+    if(!r||r.error)return;
+    var all=r.list||[];
+    var unused=all.filter(function(k){return !k.usedAt;});
+    var used=all.filter(function(k){return k.usedAt;});
+    UNUSED_KEYS=unused;
+    $('keycnt').textContent='（'+unused.length+'）';
+    renderKeyList(unused);
+    renderUsed(used);
+  }
+  function showNewKeys(keys){
+    var box=$('keyout');
+    if(!keys||!keys.length){box.classList.add('hidden');box.innerHTML='';return;}
+    box.classList.remove('hidden');
+    box.innerHTML='<div class="passout-t">本次生成（只在这里显示，请及时保存或复制）：</div>'+
+      '<div class="keygrid">'+keys.map(function(k){
+        return '<span class="keychip"><code>'+esc(k)+'</code><button type="button" class="btn ghost sm" data-k="'+esc(k)+'">复制</button></span>';
+      }).join('')+'</div>';
+    Array.prototype.slice.call(box.querySelectorAll('[data-k]')).forEach(function(b){
+      b.onclick=function(){copyText(b.getAttribute('data-k'),b);};
+    });
+  }
+
+  $('genkey').onclick=async function(){
+    var n=Math.max(1,Math.min(20,Number($('keycount').value)||1));
+    $('genkey').disabled=true;
+    var r=await call('/api/admin/keys/generate',{count:n});
+    $('genkey').disabled=false;
+    if(!r)return;
+    if(r.error){msg('kmsg',r.error,1);return;}
+    msg('kmsg','已生成 '+r.keys.length+' 个凭证');
+    showNewKeys(r.keys);
+    loadKeys();
+  };
+  $('copyall').onclick=function(){
+    if(!UNUSED_KEYS.length){msg('kmsg','没有未使用的凭证',1);return;}
+    copyText(UNUSED_KEYS.map(function(k){return k.key;}).join('\n'),$('copyall'));
+  };
+
+  /* ================= 临时封锁 ================= */
+  var LOCK_STATE=[];
+  function renderLocks(mods){
+    LOCK_STATE=mods||[];
+    var box=$('locklist');
+    box.innerHTML='';
+    if(!LOCK_STATE.length){box.innerHTML='<div class="muted" style="padding:10px 0">没有可封锁的模块</div>';return;}
+    LOCK_STATE.forEach(function(m){
+      var row=document.createElement('label');
+      row.className='lockrow'+(m.locked?' locked':'');
+      var state=m.locked?'<span class="tag off">已封锁</span>':'<span class="tag on">正常</span>';
+      var until=m.locked?(m.until?'至 '+fmtFull(m.until):'需手动解除'):'';
+      row.innerHTML='<input type="checkbox" data-lock="'+esc(m.key)+'" aria-label="选择 '+esc(m.name)+'">'+
+        '<span class="lockname">'+esc(m.name)+'</span>'+state+
+        '<span class="lockuntil muted">'+esc(until)+(m.locked&&m.byName?' · '+esc(m.byName):'')+'</span>';
+      box.appendChild(row);
+    });
+  }
+  async function loadLocks(){
+    var r=await call('/api/admin/locks');
+    if(!r||r.error)return;
+    renderLocks(r.modules||[]);
+  }
+  function checkedLockKeys(){
+    return Array.prototype.slice.call(document.querySelectorAll('#locklist input[data-lock]:checked'))
+      .map(function(c){return c.getAttribute('data-lock');});
+  }
+  async function doLock(action,keys){
+    if(!keys.length){msg('lmsg',action==='lock'?'先勾选要封锁的功能':'先勾选要解除的功能',1);return;}
+    var minutes=Number($('lockminutes').value)||0;
+    var word=action==='lock'?'封锁':'解除';
+    var tip='确定'+word+' '+keys.length+' 个功能模块？';
+    if(action==='lock'){
+      tip+=minutes>0?('封锁期间管理员也不能使用，'+minutes+' 分钟后自动解除。'):'封锁期间管理员也不能使用，需要手动解除。';
+    }
+    if(!confirm(tip))return;
+    var r=await call('/api/admin/locks',{action:action,keys:keys,minutes:minutes});
+    if(!r)return;
+    if(r.error){msg('lmsg',r.error,1);return;}
+    msg('lmsg','已'+word+' '+keys.length+' 个功能模块');
+    renderLocks(r.modules||[]);
+  }
+  $('lockSel').onclick=function(){doLock('lock',checkedLockKeys());};
+  $('unlockSel').onclick=function(){doLock('unlock',checkedLockKeys());};
+  $('lockAll').onclick=function(){doLock('lock',LOCK_STATE.map(function(m){return m.key;}));};
+  $('unlockAll').onclick=function(){doLock('unlock',LOCK_STATE.map(function(m){return m.key;}));};
+
+  /* ================= 初始化 ================= */
   async function load(){
     var me=await fetch('/api/auth/me',{credentials:'same-origin'}).then(function(x){return x.json();}).catch(function(){return {ok:false};});
     if(!me||!me.ok){location.replace('/login.html?next=/admin.html');return;}

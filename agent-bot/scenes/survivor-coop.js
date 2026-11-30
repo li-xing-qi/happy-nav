@@ -16,6 +16,7 @@
 'use strict';
 const core = require('../core.js');
 const cfg = require('../config.js');
+const gameLog = require('../lib/game-log.js');
 
 const log = core.makeLogger('survivor-coop');
 
@@ -38,6 +39,10 @@ let lastSkillAt = 0;
 let lastMoveAt = 0;
 let lastMove = { x: 0, y: 0 };
 let cd = new Map();
+/* 本局过程：用于局终总结 */
+let runStartedAt = 0;
+let coopBuffs = [];
+let endedThisRun = false;
 
 function cdOk(code) { return Date.now() >= (cd.get(code) || 0); }
 function cool(code, ms) { cd.set(code, Date.now() + (ms || 120000)); }
@@ -94,6 +99,9 @@ async function enter(code) {
   lastSkillAt = 0;
   lastMoveAt = 0;
   lastMove = { x: 0, y: 0 };
+  runStartedAt = Date.now();
+  coopBuffs = [];
+  endedThisRun = false;
   log(`已加入联机房 ${code}，当队友`);
   logChat('assistant', `我来当队友，房间 ${code}。`);
   await post('/api/survivor/room/chat', { code: CODE, pid: PID, text: '我来当队友，跟你一起冲。' });
@@ -195,6 +203,10 @@ function maybeBuff(ally) {
   const idx = pickBest(ally.buffs);
   log(`选队友强化 ${idx + 1}. ${ally.buffs[idx]}`);
   send('allyBuff', { index: idx });
+  if (ally.buffs[idx]) {
+    coopBuffs.push(String(ally.buffs[idx]));
+    gameLog.op('survivor-coop', 'buff', { text: `选「${ally.buffs[idx]}」`, buff: ally.buffs[idx] }, { room: CODE, sessionId: CODE });
+  }
   return true;
 }
 
@@ -245,6 +257,22 @@ async function inRoom() {
   if (phase === 'over' || phase === 'dead') {
     steer(0, 0);
     if (!overSince) overSince = Date.now();
+    /* 本局结束：立刻总结进短期记忆 + 统一局终日志（只记一次） */
+    if (!endedThisRun) {
+      endedThisRun = true;
+      const wave = Number(st.wave) || Number(st.round) || 0;
+      const mins = runStartedAt ? Math.max(1, Math.round((Date.now() - runStartedAt) / 60000)) : 0;
+      const buffs = coopBuffs.length ? `我选过的强化：${coopBuffs.slice(-6).join('、')}。` : '';
+      const summary = `并肩割草联机这局结束：和老板一起打到第 ${wave} 波${mins ? `，撑了约 ${mins} 分钟` : ''}。${buffs}`;
+      log('本局结果:', summary);
+      logChat('assistant', summary);
+      gameLog.round('survivor-coop', summary, {
+        room: CODE, sessionId: CODE, result: 'ended',
+        detail: { wave, buffs: coopBuffs.slice(-6) },
+        moves: wave,
+      });
+      try { core.endMemorySession(CODE, summary); } catch {}
+    }
     if (Date.now() - overSince > OVER_LEAVE_MS) await leave('本局结束');
     return;
   }

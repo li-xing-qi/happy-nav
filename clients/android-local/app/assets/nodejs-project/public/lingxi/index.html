@@ -1372,7 +1372,6 @@ html[data-lx="paper"] .lxo-msg{color:#eef2ff;}
     clearTimeout(toast._t);
     toast._t = setTimeout(function(){ t.classList.remove('show'); }, 1800);
   }
-  function randCode(){ return String(Math.floor(1000 + Math.random() * 9000)); }
   function post(path, obj){
     return fetch(path, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(obj) })
       .then(function(r){ return r.json(); })
