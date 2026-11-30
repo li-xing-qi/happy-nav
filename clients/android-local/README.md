@@ -6,7 +6,7 @@
 
 - 包名：`com.happynav.local`
 - 运行时：nodejs-mobile **v18.20.4**（arm64-v8a）
-- 版本：**1.3.0**（页面 / 万象牌 / 与鱼 / 心有灵犀 / 海龟汤 / 并肩割草 / 四层记忆）
+- 版本：**1.4.0**（versionCode 5；页面 / 万象牌 / 与鱼 / 心有灵犀 / 海龟汤 / 并肩割草 / 四层记忆）
 - 与 `clients/android/`（套壳指向线上服务器的版本）**完全独立**：这个是把服务端
   整套搬进手机跑。
 
@@ -43,10 +43,11 @@ app/
     ├─ edge-tts.js                语音合成
     ├─ public/                    前端页面
     │   ├─ index.html / yu.html / chat.html / gomoku.html
+    │   ├─ landscape.js           小游戏自动横屏（首页开关控制）
     │   ├─ game/index.html        万象牌
     │   ├─ lingxi/index.html      心有灵犀
     │   ├─ soup/index.html        海龟汤
-    │   ├─ survivor/             并肩割草（src/ 源码、data/ 配置、vendor/ 三方库）
+    │   ├─ survivor/             并肩割草（src/ 源码、data/ 配置、vendor/ 三方库；src/mobile.js 手机竖屏）
     │   └─ music/manifest.json    曲目清单（★mp3 不入库）
     └─ workspace/
         ├─ AGENTS.md              通用示例人设（模板，非真实人设）
@@ -132,7 +133,7 @@ cd clients/android-local
 bash build.sh
 ```
 
-产物：`build/happy-nav-local-1.3.apk`（含 libnode.so 约 115MB）。
+产物：`build/happy-nav-local-1.4.apk`（含 libnode.so 约 115MB）。
 
 自签名说明：`build.sh` 顶部的 `KS_PASS` / `KS_ALIAS` 与 `build/happynav.keystore`
 是**示例口令、别名与调试用 keystore，不是真实凭据，也不随仓库发布**（`build/`
@@ -140,19 +141,27 @@ bash build.sh
 keystore**；这里的产物只适合自己装机，不要拿去上架。
 
 ```bash
-adb install -r build/happy-nav-local-1.3.apk
+adb install -r build/happy-nav-local-1.4.apk
 adb shell am start -n com.happynav.local/.MainActivity
 adb logcat -s NodeSpike NodeJS      # 看 Node 启动日志
 ```
 
 ## 第一次使用
 
-1. 打开 App，等顶部状态从「Node 启动中…」变成「已连接 127.0.0.1:3000」。
-2. 点右上角「设置」→ 切到「AI 设置」页签。
-3. 填自己的大模型 key（接口默认 `https://api.deepseek.com/v1`，模型 `deepseek-chat`），
+1. 打开 App，第一次会弹窗让你**给自己起个名字**（作为本机默认管理员，例如「小鱼」）。
+   这个名字会存在 `filesDir/local-admin.txt`，之后启动不再询问，昵称等默认值直接用它。
+2. 等顶部状态从「Node 启动中…」变成「已连接 127.0.0.1:3000」。
+3. 点右上角「设置」→ 切到「AI 设置」页签。
+4. 填自己的大模型 key（接口默认 `https://api.deepseek.com/v1`，模型 `deepseek-chat`），
    点「保存 AI 设置」，可以顺手点「测试连接」。
-4. **不填 key 也能用**：页面、游戏、音乐都正常，只是不会自动回复。
+5. **不填 key 也能用**：页面、游戏、音乐都正常，只是不会自动回复。
    留空保存**不会**覆盖已经存好的 key；要抹掉用「清除 key」。
+
+## 升级数据保留
+
+`ASSET_VERSION` 变化时不再整目录删除 `nodejs-project`，只覆盖代码文件；
+`data/`（聊天、房间存档、上传）与 `workspace/` 下的人设 / 记忆 / 心情 / 表情库
+原样保留，升级安装不会清空用户数据。首次安装仍会写入示例 `AGENTS.md` / `MEMORY.md`。
 
 ## 已知限制
 

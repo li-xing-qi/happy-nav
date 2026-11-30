@@ -157,6 +157,13 @@
     background:repeating-linear-gradient(45deg,var(--paper-2),var(--paper-2) 8px,var(--line) 8px,var(--line) 9px);}
   .imgerr span{font-size:10.5px;color:var(--ink-3);}
 </style>
+<style>
+/* 手机端：进门内容从顶部开始，避免键盘弹出/内容变高时顶部被裁；链接放大到可点 */
+@media (max-width:480px){
+  #join{align-items:flex-start;}
+  .jlink{min-height:40px;display:inline-flex;align-items:center;padding:8px 2px;font-size:13px;}
+}
+</style>
 </head>
 <body>
 

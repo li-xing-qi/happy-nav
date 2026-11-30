@@ -629,6 +629,9 @@
     @keyframes wxFade{from{opacity:0}to{opacity:1}}
   }
 
+  /* ---- 局部重绘隔离：状态更新只重建一个区块时，别让整页跟着重排 ---- */
+  #enemyBox,#playersBox,#hand,.pcard{contain:layout style;}
+
   /* ---- 滚动条：细、低对比、融入暗色 ---- */
   *{scrollbar-width:thin;scrollbar-color:rgba(140,160,195,.28) transparent;}
   ::-webkit-scrollbar{width:9px;height:9px;}
@@ -836,9 +839,138 @@ html[data-wxbg="ink"] .topbar{background:linear-gradient(180deg,#15181d,#0e1013)
     .wx2-body{max-height:none!important;overflow:visible!important;}
   .wx2-hd{position:sticky;top:0;z-index:3;background:var(--panel,#1a2230);}
 }
+/* ============================================================
+   v5.002 · 手机端修复
+   1) #chatFab 被 v4.1 涟漪层的 position:relative 覆盖，
+      在 375 宽度下掉到左下角甚至屏幕外，队友频道按钮点不到；
+   2) 长按详情弹层在手机上垂直居中，内容一长「知道了」就被推进
+      地址栏遮挡区；改为顶端对齐 + 外层滚动 + 关闭按钮贴底；
+   3) 卡面长按禁止系统菜单 / 双击缩放，保证按住 420ms 必定触发。
+   ============================================================ */
+#chatFab{position:fixed!important;left:auto!important;overflow:visible!important;}
+.card,.tcard,.dcard{-webkit-touch-callout:none;touch-action:manipulation;}
+@media (max-width:900px), (pointer:coarse){
+  .cd-ov{
+    align-items:flex-start!important;justify-content:flex-start!important;
+    overflow-y:auto!important;overflow-x:hidden!important;
+    -webkit-overflow-scrolling:touch;overscroll-behavior:contain;
+    padding:calc(10px + env(safe-area-inset-top,0px)) 10px calc(24px + env(safe-area-inset-bottom,0px))!important;
+  }
+  .cd-box{width:100%!important;max-height:none!important;margin:0 auto!important;}
+  .cd-close{position:sticky;bottom:-1px;z-index:2;box-shadow:0 -10px 16px rgba(10,14,22,.55);}
+}
+</style>
+<style id="gb-style">
+/* ============ 程序化氛围背景（2026-11-28，纯 CSS 渲染，不引用任何图片） ============ */
+#gb{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden;}
+#gb .bgl{position:absolute;inset:-9%;background-repeat:no-repeat;background-position:center;
+  animation:gbDrift 76s ease-in-out infinite alternate;will-change:transform;transform-origin:50% 45%;}
+#gb .bgn{position:absolute;inset:0;pointer-events:none;opacity:.05;mix-blend-mode:overlay;
+  background-repeat:repeat;background-size:140px 140px;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E");}
+@keyframes gbDrift{
+  from{transform:scale(1.02) translate3d(0,0,0);}
+  to{transform:scale(1.085) translate3d(-1.6%,-1.1%,0);}
+}
+@media (prefers-reduced-motion: reduce){ #gb .bgl{animation:none;transform:scale(1.04);} }
+
+/* 万象牌：竹影 / 炭火 / 深海 / 紫雾 四套深色；默认与墨黑保持原样 */
+html[data-wxbg="bamboo"] #gb,html[data-wxbg="ember"] #gb,html[data-wxbg="abyss"] #gb,html[data-wxbg="violet"] #gb{background-color:var(--bg);}
+html[data-wxbg="bamboo"] #gb .bgl{background-image:
+  repeating-linear-gradient(94deg,rgba(255,255,255,0) 0 92px,rgba(150,225,170,.075) 92px 102px,rgba(255,255,255,0) 102px 236px),
+  repeating-linear-gradient(87deg,rgba(255,255,255,0) 0 154px,rgba(150,225,170,.055) 154px 168px,rgba(255,255,255,0) 168px 320px),
+  radial-gradient(ellipse 70px 18px at 15% 18%,rgba(120,210,150,.14),rgba(0,0,0,0) 70%),
+  radial-gradient(ellipse 58px 15px at 24% 30%,rgba(120,210,150,.11),rgba(0,0,0,0) 70%),
+  radial-gradient(ellipse 64px 16px at 80% 26%,rgba(120,210,150,.12),rgba(0,0,0,0) 70%),
+  radial-gradient(880px 660px at 16% -14%,rgba(58,152,104,.34),rgba(0,0,0,0) 60%),
+  linear-gradient(180deg,#12281c,#0a1811 58%,#050e09);}
+html[data-wxbg="ember"] #gb .bgl{background-image:
+  radial-gradient(820px 580px at 14% 112%,rgba(255,132,76,.36),rgba(0,0,0,0) 62%),
+  radial-gradient(660px 500px at 90% -8%,rgba(255,178,116,.22),rgba(0,0,0,0) 64%),
+  radial-gradient(640px 460px at 52% 36%,rgba(90,44,32,.30),rgba(0,0,0,0) 70%),
+  radial-gradient(940px 440px at 50% -2%,rgba(52,24,20,.62),rgba(0,0,0,0) 68%),
+  linear-gradient(180deg,#1f1718,#150f10 56%,#0a0708);}
+html[data-wxbg="abyss"] #gb .bgl{background-image:
+  radial-gradient(660px 760px at 20% -14%,rgba(66,162,204,.38),rgba(0,0,0,0) 60%),
+  radial-gradient(560px 680px at 78% -10%,rgba(44,116,168,.30),rgba(0,0,0,0) 62%),
+  radial-gradient(500px 380px at 52% 30%,rgba(30,90,120,.28),rgba(0,0,0,0) 70%),
+  radial-gradient(940px 540px at 50% 118%,rgba(6,34,52,.8),rgba(0,0,0,0) 68%),
+  linear-gradient(180deg,#0b1e2c,#061019 60%,#030a10);}
+html[data-wxbg="violet"] #gb .bgl{background-image:
+  radial-gradient(780px 580px at 18% 6%,rgba(146,116,255,.32),rgba(0,0,0,0) 60%),
+  radial-gradient(700px 540px at 86% 20%,rgba(208,116,226,.24),rgba(0,0,0,0) 62%),
+  radial-gradient(620px 460px at 50% 42%,rgba(80,52,150,.26),rgba(0,0,0,0) 70%),
+  radial-gradient(940px 600px at 50% 114%,rgba(56,36,116,.5),rgba(0,0,0,0) 70%),
+  linear-gradient(180deg,#1a1330,#100c1a 58%,#07040e);}
+</style>
+<style>
+/* ============================================================
+   v5.1 · 侧栏一体化（队友频道 / 战斗日志）+ 详情面板
+   ------------------------------------------------------------
+   收起时只留一列图标，展开后占大块区域；日志与聊天共用同一块，
+   不再单独占一行高度。所有数值与结算逻辑一行未动。
+   ============================================================ */
+.chat-pane{display:flex;flex-direction:column;flex:1 1 auto;min-width:0;min-height:0;}
+.chat-view{display:flex;flex-direction:column;flex:1 1 auto;min-height:0;}
+.chat-rail{display:flex;flex-direction:column;align-items:center;gap:8px;flex:0 0 46px;
+  padding:9px 5px;background:var(--panel);border-right:1px solid var(--line);}
+.rail-btn{position:relative;width:36px;height:36px;border-radius:10px;border:1px solid var(--line-2);
+  background:var(--panel-2);color:var(--ink-2);font-size:17px;line-height:1;cursor:pointer;font-family:inherit;
+  display:flex;align-items:center;justify-content:center;
+  transition:background .16s,border-color .16s,transform .16s,color .16s;}
+.rail-btn:hover{background:var(--panel-3);color:var(--gold-2);}
+.rail-btn.on{background:rgba(243,201,123,.14);border-color:rgba(243,201,123,.5);color:var(--gold-2);}
+.rail-btn.rail-fold{margin-top:auto;font-size:18px;color:var(--ink-3);}
+.rail-badge{position:absolute;top:-5px;right:-5px;min-width:16px;height:16px;padding:0 4px;border-radius:99px;
+  background:#ff5a6e;color:#fff;font-size:10px;line-height:16px;text-align:center;font-weight:700;}
+.logpane{display:flex;flex-direction:column;flex:1 1 auto;min-height:0;}
+#logPane .log{flex:1 1 auto;max-height:none;min-height:0;border:0;border-radius:0;
+  background:transparent;padding:8px 11px;}
+.logbar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:7px 9px;
+  border-bottom:1px solid var(--line);background:var(--panel);}
+.logbar .wx2-input{flex:1 1 140px;}
+/* 桌面：收起=一条图标栏；展开=大面板 */
+@media(min-width:901px){
+  #chatPanel{flex-direction:row;transition:flex-basis .22s cubic-bezier(.16,1,.3,1);}
+  #chatPanel:not(.expanded){flex:0 0 52px;}
+  #chatPanel:not(.expanded) .chat-pane{display:none;}
+  #chatPanel:not(.expanded) .chat-rail{border-right:0;}
+  #chatPanel.expanded{flex:0 0 clamp(340px,28vw,470px);}
+}
+/* 手机：展开后图标栏横在顶部 */
+@media(max-width:900px){
+  #chatPanel .chat-rail{flex-direction:row;flex:0 0 auto;width:100%;padding:6px 9px;
+    border-right:0;border-bottom:1px solid var(--line);}
+  #chatPanel .rail-btn.rail-fold{display:none;}
+  #chatPanel .rail-btn{width:34px;height:34px;}
+  #chatPanel .chat-pane{flex:1 1 auto;}
+}
+/* 详情面板（单击玩家 / 敌人面板展开） */
+.drow{display:flex;gap:10px;padding:6px 0;border-bottom:1px dashed rgba(255,255,255,.055);
+  font-size:12.5px;line-height:1.65;align-items:flex-start;}
+.drow>span:first-child{flex:0 0 104px;color:var(--ink-3);}
+.drow>span:last-child{flex:1;min-width:0;color:var(--ink);word-break:break-word;}
+.drow>span:last-child b{color:#ffd479;}
+.dsec{margin:13px 0 3px;font-size:10.5px;letter-spacing:2px;color:var(--gold);
+  border-top:1px solid #2b3549;padding-top:8px;}
+#infoBody{max-height:min(64vh,560px);overflow-y:auto;padding-right:2px;}
+#infoOv .cd-close{margin-top:12px;}
+.pcard{cursor:pointer;}
+.pcard .more,.enemy .more{margin-left:auto;font-size:10.5px;color:var(--gold);opacity:.78;white-space:nowrap;}
+.enemy{cursor:pointer;}
+.tals span,.setups .st{cursor:pointer;}
+.tals span:hover,.setups .st:hover{text-decoration:underline;text-underline-offset:2px;}
+@media(max-width:640px){
+  .drow>span:first-child{flex:0 0 82px;}
+  #infoBody{max-height:62vh;}
+}
+@media(prefers-reduced-motion:reduce){
+  #chatPanel{transition:none;}
+}
 </style>
 </head>
 <body>
+<div id="gb" aria-hidden="true"><div class="bgl"></div><div class="bgn"></div></div>
 <div class="stage">
   <!-- ============ 卡牌主界面 ============ -->
   <div class="game">
@@ -884,8 +1016,6 @@ html[data-wxbg="ink"] .topbar{background:linear-gradient(180deg,#15181d,#0e1013)
       </div>
       <div class="hand" id="hand"></div>
     </div>
-
-    <div class="log" id="log"></div>
   </div>
 
   <!-- 加入 -->
@@ -962,31 +1092,58 @@ html[data-wxbg="ink"] .topbar{background:linear-gradient(180deg,#15181d,#0e1013)
     <div class="ov-inner" style="max-width:440px;text-align:center">
       <div class="big" id="endTitle"></div>
       <div class="sub" id="endSub"></div>
+      <div class="note" id="endMemoryHint">与鱼在场的话，这局会写进她的记忆；回聊天室可以问她「刚才那局怎么样」。</div>
       <button class="btn primary" id="againBtn">🔄 再来一局</button>
     </div>
   </div>
   </div><!-- /.game -->
 
-  <!-- ============ 聊天面板 ============ -->
+  <!-- ============ 侧栏：队友频道 / 战斗日志共用一块区域 ============ -->
   <aside class="chat" id="chatPanel">
-    <header class="chat-head">
-      <span class="dot" id="chatDot"></span>
-      <h1 id="chatTitle">💬 队友频道</h1>
-      <span class="model" id="chatModel">未加入房间</span>
-      <button class="clr" id="chatClear">清空</button>
-      <button class="clr chat-close" id="chatClose">✕</button>
-    </header>
-    <div class="moodline hidden" id="moodRow" title=""><span class="mdot" id="moodDot"></span><span id="moodTxt"></span></div>
-    <div class="chat-tabs">
-      <button class="ctab on" data-tab="team">👥 队友<span class="unread hide" id="teamUnread">0</span></button>
-      <button class="ctab" data-tab="ai">🤖 AI 助手</button>
+    <!-- 收起时只剩这一条图标栏，平时不占地方 -->
+    <div class="chat-rail" id="chatRail">
+      <button class="rail-btn" id="railChat" title="队友频道" aria-label="队友频道">💬
+        <span class="rail-badge hidden" id="railChatBadge">0</span></button>
+      <button class="rail-btn" id="railLog" title="战斗日志" aria-label="战斗日志">📜</button>
+      <button class="rail-btn rail-fold" id="railFold" title="收起" aria-label="收起">›</button>
     </div>
-    <div id="chatLog"></div>
-    <div id="aiLog"></div>
-    <footer class="chat-foot">
-      <textarea id="chatIn" rows="1" placeholder="和队友说点什么…（Enter 发送）" enterkeyhint="send"></textarea>
-      <button id="chatSend">发送</button>
-    </footer>
+    <div class="chat-pane">
+      <header class="chat-head">
+        <span class="dot" id="chatDot"></span>
+        <h1 id="chatTitle">💬 队友频道</h1>
+        <span class="model" id="chatModel">未加入房间</span>
+        <button class="clr" id="chatClear">清空</button>
+        <button class="clr chat-close" id="chatClose">✕</button>
+      </header>
+      <div class="chat-view" id="chatView">
+        <div class="moodline hidden" id="moodRow" title=""><span class="mdot" id="moodDot"></span><span id="moodTxt"></span></div>
+        <div class="chat-tabs">
+          <button class="ctab on" data-tab="team">👥 队友<span class="unread hide" id="teamUnread">0</span></button>
+          <button class="ctab" data-tab="ai">🤖 AI 助手</button>
+        </div>
+        <div id="chatLog"></div>
+        <div id="aiLog"></div>
+        <footer class="chat-foot">
+          <textarea id="chatIn" rows="1" placeholder="和队友说点什么…（Enter 发送）" enterkeyhint="send"></textarea>
+          <button id="chatSend">发送</button>
+        </footer>
+      </div>
+      <section class="logpane hidden" id="logPane">
+        <div class="logbar">
+          <input class="wx2-input" id="dockLogSearch" placeholder="搜日志关键词，如「中毒」「金币」「整备」">
+          <button class="wx2-tab" id="dockLogBottom">⏬ 最新</button>
+        </div>
+        <div class="logbar" id="dockLogTabs">
+          <button class="wx2-tab on" data-lf="all">全部</button>
+          <button class="wx2-tab" data-lf="me">我方</button>
+          <button class="wx2-tab" data-lf="ally">队友</button>
+          <button class="wx2-tab" data-lf="sys">系统</button>
+          <button class="wx2-tab" data-lf="hit">战况</button>
+          <span class="wx2-count" id="dockLogCount"></span>
+        </div>
+        <div class="log" id="log"></div>
+      </section>
+    </div>
   </aside>
 </div><!-- /.stage -->
 
@@ -995,6 +1152,16 @@ html[data-wxbg="ink"] .topbar{background:linear-gradient(180deg,#15181d,#0e1013)
 <!-- 卡牌详情：长按 / 右键 展开完整说明与词条 -->
 <div class="cd-ov hidden" id="cdOv">
   <div class="cd-box" id="cdBox"></div>
+</div>
+
+<!-- 玩家 / 敌人详情：单击面板展开（对齐单机版） -->
+<div class="ov hidden" id="infoOv">
+  <div class="ov-inner" style="max-width:640px">
+    <div class="wx2-hd"><h2 id="infoTitle">详情</h2>
+      <button class="wx2-x" id="infoClose">✕ 关闭</button></div>
+    <div id="infoBody"></div>
+    <button class="cd-close" id="infoOk">知道了</button>
+  </div>
 </div>
 
 <!-- ============ v4.2 · 图鉴 / 日志放大 / 设置 ============ -->
@@ -1076,12 +1243,17 @@ async function act(a){
   try{
     const r = await api('/api/action', {pid:PID, room:ROOM, action:a});
     if(r.error){ flash(r.error); }
+    else{
+      /* SSE 最多每 600ms 推一次；操作成功后立刻拉一次状态，
+         否则手机上快速点牌会出现「按钮还是灰的 / 刚点的牌没选中」的错觉。 */
+      try{ await poll(); }catch(e){}
+    }
   }catch(e){ flash('网络异常，正在重试…'); }
   busy = false;
 }
 let flashT;
 function flash(msg){
-  const t=$('hint'); t.textContent=msg; t.style.color='#ff7a8a';
+  const t=$('hint'); t.__text = msg; t.textContent=msg; t.style.color='#ff7a8a';
   clearTimeout(flashT); flashT=setTimeout(()=>{ if(S) renderHint(); }, 2200);
 }
 
@@ -1233,16 +1405,29 @@ $('restartBtn').onclick = async ()=>{
 };
 $('againBtn').onclick = async ()=>{ $('endOv').classList.add('hidden'); await api('/api/restart', {room:ROOM, pid:PID}); };
 
-let es=null, lastRev=-1, lastAt=0;
+let es=null, lastRev=-1, lastAt=0, renderRAF=0;
+/* 合并渲染：一次操作会同时触发 poll() 和 SSE 推送，以前会整页重建两次。
+ * 现在同一帧内只渲染一次；页面在后台时干脆不渲染，回来再补。 */
+function scheduleRender(){
+  if(renderRAF) return;
+  renderRAF = requestAnimationFrame(()=>{ renderRAF = 0; if(!document.hidden) render(); });
+}
+document.addEventListener('visibilitychange', ()=>{
+  if(document.hidden || !S) return;
+  if(renderRAF){ cancelAnimationFrame(renderRAF); renderRAF = 0; }
+  render();
+});
 function startStream(){
   if(es) es.close();
   es = new EventSource('/api/stream?room='+encodeURIComponent(ROOM)+'&pid='+encodeURIComponent(PID));
   es.addEventListener('state', ev=>{
     let d; try{ d = JSON.parse(ev.data); }catch(e){ return; }
     if(d.needJoin){ SEAT=-1; $('joinOv').classList.remove('hidden'); return; }
+    /* poll() 已经应用过同一个 rev，就别再整页重建一次 */
+    if(S && d.rev === lastRev) return;
     S = d; lastRev = d.rev; lastAt = Date.now();
     if(d.me && d.me.seat != null) SEAT = d.me.seat;
-    render();
+    scheduleRender();
   });
   es.onerror = ()=>{};
   setInterval(()=>{ if(Date.now()-lastAt > 6000) poll(); }, 3000);
@@ -1251,7 +1436,7 @@ async function poll(){
   const r = await api('/api/state?room='+encodeURIComponent(ROOM)+'&pid='+encodeURIComponent(PID));
   if(r.needJoin){ SEAT=-1; $('joinOv').classList.remove('hidden'); return; }
   if(r.error) return;
-  S = r; lastAt = Date.now(); render();
+  S = r; lastRev = r.rev; lastAt = Date.now(); scheduleRender();
 }
 
 function cardHTML(c, extra){
@@ -1277,32 +1462,38 @@ function intentText(it, e){
   return '未知';
 }
 
+/* 只在内容真变了时才碰 DOM：整段 innerHTML 会触发样式/布局重算，
+ * 手机上即使数据没变也重建一遍是最容易掉帧的地方。 */
+function setHTML(el, html){ if(!el || el.__html === html) return false; el.__html = html; el.innerHTML = html; return true; }
+function setText(el, text){ text = String(text); if(!el || el.__text === text) return false; el.__text = text; el.textContent = text; return true; }
+
 function render(){
   if(!S) return;
   const me = S.me, ally = S.ally, e = S.enemy;
-  $('floor').textContent = S.floor; $('maxFloor').textContent = S.maxFloor;
+  setText($('floor'), S.floor); setText($('maxFloor'), S.maxFloor);
   const PN = {lobby:'等待队友', setup:'开局整备', combat:'战斗中', reward:'战利品', shop:'商店', end:'已结束'};
-  $('phaseChip').textContent = PN[S.phase] || S.phase;
+  setText($('phaseChip'), PN[S.phase] || S.phase);
 
   if(e){
     const pct = Math.max(0, e.hp/e.maxHp*100);
     const art = e.art ? e.art : e.avatar;
-    $('enemyBox').innerHTML = `<div class="enemy">
+    setHTML($('enemyBox'), `<div class="enemy">
       <div class="e-portrait">${art}</div>
       <div class="e-main">
         <div class="e-name">${esc(e.name)} <span class="chip">❤️ ${e.hp} / ${e.maxHp}</span>
           ${e.block?`<span class="chip">🛡 ${e.block}</span>`:''}
           ${e.poison?`<span class="chip">☠ ${e.poison}</span>`:''}
           ${e.vuln?`<span class="chip">易伤 ${e.vuln}</span>`:''}
-          ${e.strength?`<span class="chip">力量 +${e.strength}</span>`:''}</div>
+          ${e.strength?`<span class="chip">力量 +${e.strength}</span>`:''}
+          <span class="more">详情 ›</span></div>
         <div class="bar"><i style="width:${pct}%"></i></div>
         <div class="e-stat"><span>攻击 <b>${e.attack}</b></span>${e.armor?`<span>减伤 <b>${e.armor}</b></span>`:''}
           <span>第 <b>${S.turnNo}</b> 回合</span></div>
         <div class="intent">下回合意图：<span class="t">${intentText(e.intent, e)}</span>
           ${e.charge?`<div style="margin-top:4px;color:#ffb0b0">⏳ ${esc(e.charge.label)} 蓄力中：还剩 ${e.charge.left} 回合，${e.charge.dmg} 点伤害</div>`:''}</div>
         ${e.isBoss?`<div class="mech">${e.mech.map(m=>`<div>${m[0]}：${m[1]}</div>`).join('')}</div><div class="tip">💡 ${esc(e.tip)}</div>`:''}
-      </div></div>`;
-  } else $('enemyBox').innerHTML = '';
+      </div></div>`);
+  } else setHTML($('enemyBox'), '');
 
   const pcard = (p, isMe)=>{
     if(!p) return `<div class="pcard"><div class="p-name">等待队友加入…</div></div>`;
@@ -1313,18 +1504,35 @@ function render(){
     const off = p.online === false ? '<span class="badge" style="background:#5a3a1f;color:#ffcf8a">掉线</span>' : '';
     const clock = p.idleLeft != null ? `<span class="clock" data-clock="${p.seat}"></span>` : '';
     return `<div class="pcard ${isMe?'me':''} ${p.dead?'down':''}">
-      <div class="p-name">${esc(p.name)}${isMe?'<span class="you">你</span>':''} ${badge}${off}${clock}</div>
+      <div class="p-name">${esc(p.name)}${isMe?'<span class="you">你</span>':''} ${badge}${off}${clock}
+        <span class="more">详情 ›</span></div>
       <div class="bar ${isMe?'me':''}"><i style="width:${Math.max(0,p.hp/p.maxHp*100)}%"></i></div>
       <div class="p-stat"><span>❤️ <b>${p.hp}</b>/${p.maxHp}</span><span>🛡 <b>${p.block}</b></span>
         <span>⚡ <b>${p.energy}</b>/${p.maxEnergy}</span>${p.strength?`<span>💪 <b>${p.strength}</b></span>`:''}
         ${p.poison?`<span>☠ <b>${p.poison}</b></span>`:''}<span>🪙 <b>${p.gold}</b></span></div>
       <div class="p-stat"><span>抽牌 ${p.drawCount}</span><span>弃牌 ${p.discardCount}</span>
         <span>牌组 ${p.deckCount}</span>${!isMe?`<span>手牌 ${p.handCount}</span>`:''}</div>
-      ${p.setups&&p.setups.length?`<div class="setups">${p.setups.map(s=>`<span class="st">⚡ ${esc(s.name)}</span>`).join('')}</div>`:''}
-      ${p.talents&&p.talents.length?`<div class="tals">${p.talents.map(t=>`<span>💠 ${esc(t.name||t)}</span>`).join('')}</div>`:''}
+      ${p.setups&&p.setups.length?`<div class="setups">${p.setups.map(s=>`<span class="st" data-card="${cardData({name:s.name,cat:'整备',kind:'setup',desc:s.desc||''})}">⚡ ${esc(s.name)}</span>`).join('')}</div>`:''}
+      ${p.talents&&p.talents.length?`<div class="tals">${p.talents.map(t=>`<span data-card="${cardData({name:(t.name||t),cat:'天赋',kind:'talent',desc:t.desc||''})}">💠 ${esc(t.name||t)}</span>`).join('')}</div>`:''}
     </div>`;
   };
-  $('playersBox').innerHTML = pcard(me, true) + pcard(ally, false);
+  if(setHTML($('playersBox'), pcard(me, true) + pcard(ally, false))){
+    /* 单击玩家面板看详情；天赋 / 整备小标签单击或长按看单条说明 */
+    $('playersBox').querySelectorAll('.pcard').forEach((el, i)=>{
+      el.onclick = ev=>{
+        if(ev.target.closest('.tals span,.setups .st')) return;
+        const target = i === 0 ? me : ally;
+        if(target) showPlayerDetail(target.seat);
+      };
+    });
+    $('playersBox').querySelectorAll('[data-card]').forEach(el=>{
+      el.onclick = ev=>{
+        ev.stopPropagation();
+        let d = null; try{ d = JSON.parse(el.getAttribute('data-card')); }catch(e){}
+        if(d) showDetail(d);
+      };
+    });
+  }
 
   const hand = me.hand || [];
   let handInner = hand.map(c=>{
@@ -1341,21 +1549,16 @@ function render(){
     else if(S.phase==='setup' && me.setupStage==='done') handInner = waitPanelHTML();
     else handInner = '<div class="empty">（手牌为空）</div>';
   }
-  $('hand').innerHTML = handInner;
-  $('hand').querySelectorAll('.card').forEach(el=>{
-    el.onclick = ()=>{ if(el.classList.contains('no')) return; act({t:'play', uid:+el.dataset.uid}); };
-  });
-  const nudgeBtn = $('hand').querySelector('[data-nudge]');
-  if(nudgeBtn) nudgeBtn.onclick = ()=>act({t:'nudge'});
-  $('handInfo').textContent = `⚡ ${me.energy}/${me.maxEnergy} 能量 · 🪙 ${me.gold} 金币`;
+  if(setHTML($('hand'), handInner)){
+    $('hand').querySelectorAll('.card').forEach(el=>{
+      el.onclick = ()=>{ if(el.classList.contains('no')) return; act({t:'play', uid:+el.dataset.uid}); };
+    });
+    const nudgeBtn = $('hand').querySelector('[data-nudge]');
+    if(nudgeBtn) nudgeBtn.onclick = ()=>act({t:'nudge'});
+  }
+  setText($('handInfo'), `⚡ ${me.energy}/${me.maxEnergy} 能量 · 🪙 ${me.gold} 金币`);
 
-  const log = $('log');
-  const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 40;   // 你在翻旧日志时不打断
-  log.innerHTML = S.log.map(l=>{
-    const who = l.who===0?'who0':(l.who===1?'who1':'');
-    return `<div class="l-${l.cls} ${who}" style="padding-left:${Math.min(5,l.d||0)*11}px">${l.t}</div>`;
-  }).join('');
-  if(atBottom) log.scrollTop = log.scrollHeight;
+  renderLogDock();
 
   renderOverlays();
   renderHint();
@@ -1412,8 +1615,104 @@ function renderHint(){
   } else if(S.phase==='reward'){ h = me.rewardDone ? '⌛ 等待队友选完战利品…' : '🎁 选一张卡或拿 30 金币'; }
   else if(S.phase==='shop'){ h = me.shop && me.shop.done ? '⌛ 等待队友备好…' : '🛒 买完点「备好」'; }
   else if(S.phase==='end'){ h=''; }
-  const t=$('hint'); t.textContent=h; t.style.color = color || 'var(--gold)';
+  const t=$('hint'); setText(t, h); t.style.color = color || 'var(--gold)';
 }
+
+/* ---------- 战斗日志（侧栏内） ---------- */
+let dockLogFilter = 'all', dockLogTerm = '';
+function renderLogDock(){
+  const box = $('log');
+  if(!box || !S) return;
+  const all = S.log || [];
+  const mySeat = S.me ? S.me.seat : 0;
+  const term = dockLogTerm.trim().toLowerCase();
+  const lines = all.filter(l=>{
+    if(term && String(l.t||'').toLowerCase().indexOf(term) < 0) return false;
+    if(dockLogFilter==='me') return l.who === mySeat;
+    if(dockLogFilter==='ally') return l.who !== null && l.who !== undefined && l.who !== mySeat;
+    if(dockLogFilter==='sys') return l.who === null || l.who === undefined;
+    if(dockLogFilter==='hit') return /hit|damage/.test(l.cls||'');
+    return true;
+  });
+  const next = lines.length ? lines.map(l=>{
+    const who = l.who === mySeat ? '我' : (l.who === null || l.who === undefined ? '·' : '友');
+    const cls = l.who === mySeat ? 'who0' : (l.who === null || l.who === undefined ? '' : 'who1');
+    return `<div class="wx2-logline l-${esc(l.cls||'info')} ${cls}" style="padding-left:${Math.min(5,l.d||0)*9+2}px">`
+      + `<span class="who">${who}</span>${l.t}</div>`;
+  }).join('') : '<div class="wx2-empty">这个筛选下还没有日志</div>';
+  if(box.__html !== next){
+    const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+    box.__html = next; box.innerHTML = next;
+    if(atBottom) box.scrollTop = box.scrollHeight;
+  }
+  setText($('dockLogCount'), lines.length + ' / ' + all.length + ' 条');
+}
+
+/* ---------- 玩家 / 敌人详情（对齐单机版：单击展开） ---------- */
+function drow(k, v){ return `<div class="drow"><span>${k}</span><span>${v}</span></div>`; }
+function showPlayerDetail(seat){
+  if(!S) return;
+  const isMe = !!(S.me && seat === S.me.seat);
+  const p = isMe ? S.me : S.ally;
+  if(!p) return;
+  const h = [];
+  h.push(drow('生命', `<b>${p.hp}</b> / ${p.maxHp}`));
+  h.push(drow('格挡', `${p.block ?? 0}（优先抵扣伤害；自己回合开始时清空）`));
+  h.push(drow('能量', `${p.energy ?? 0} / ${p.maxEnergy ?? 0}（每回合回满）`));
+  h.push(drow('力量', `${p.strength || 0}（每层让攻击伤害 +1）`));
+  if(p.poison) h.push(drow('中毒', `${p.poison} 层（回合开始按层数掉血，无视格挡）`));
+  if((p.gu || 0) > 0 || S.phase === 'combat') h.push(drow('蛊术', `${p.gu || 0}${p.guCap ? ' / ' + p.guCap : ''}（每场战斗清零）`));
+  h.push(drow('金币', `🪙 ${p.gold ?? 0}`));
+  h.push('<div class="dsec">牌库</div>');
+  h.push(drow('抽牌堆', `${p.drawCount ?? '-'} 张`));
+  h.push(drow('弃牌堆', `${p.discardCount ?? '-'} 张`));
+  h.push(drow('牌组总数', `${p.deckCount ?? '-'} 张`));
+  h.push(drow('手牌', isMe ? ((p.hand||[]).length ? (p.hand||[]).map(c=>esc(c.name)).join('、') : '无') : `${p.handCount ?? '-'} 张（对你看不到具体牌）`));
+  if(p.setups && p.setups.length){
+    h.push('<div class="dsec">能力牌 · 整备（每回合开始触发）</div>');
+    h.push(p.setups.map((s,i)=>drow(`⚡ ${i+1}. ${esc(s.name)}`, safeHTML(s.desc || '（暂无说明）'))).join(''));
+  }
+  if(p.entries && p.entries.length){
+    h.push('<div class="dsec">已登记登场</div>');
+    h.push(p.entries.map((x,i)=>drow(`💎 ${i+1}. ${esc(x.name)}`, '每次打出登场牌都会重放')).join(''));
+  }
+  h.push('<div class="dsec">天赋（永久生效）</div>');
+  h.push(p.talents && p.talents.length
+    ? p.talents.map(t=>drow(`💠 ${esc(t.name||t)}`, safeHTML(t.desc || '（暂无说明）'))).join('')
+    : '<div class="wx2-empty" style="padding:12px 4px">还没有天赋 · 去商店买一个</div>');
+  $('infoTitle').textContent = (isMe ? '🙂 你的详细状态' : '👤 ' + (p.name || '队友') + ' · 详细状态');
+  $('infoBody').innerHTML = h.join('');
+  $('infoOv').classList.remove('hidden');
+}
+function showEnemyDetail(){
+  if(!S || !S.enemy) return;
+  const e = S.enemy;
+  const h = [];
+  h.push(drow('生命', `<b>${e.hp}</b> / ${e.maxHp}`));
+  h.push(drow('格挡', `${e.block || 0}（会吸收你的伤害，它回合开始清零）`));
+  h.push(drow('攻击力', `${e.attack || 0}${e.strength ? `（含力量加成，实际 ${(e.attack||0)+(e.strength||0)}）` : ''}`));
+  if(e.armor) h.push(drow('🛡 减伤', `${e.armor}（你每次伤害先减去它，最低仍造成 1 点）`));
+  if(e.poison) h.push(drow('中毒', `${e.poison} 层（每回合按层数掉血，之后 -1 层）`));
+  if(e.vuln) h.push(drow('易伤', `${e.vuln} 层（受到伤害 ×1.5）`));
+  if(e.strength) h.push(drow('力量', `${e.strength}（攻击伤害 +${e.strength}）`));
+  h.push('<div class="dsec">下一步意图</div>');
+  h.push(drow('意图', intentText(e.intent, e)));
+  if(e.charge) h.push(drow('💥 蓄力中', `【${esc(e.charge.label)}】还剩 ${e.charge.left} 回合，届时造成 ${e.charge.dmg} 点伤害`));
+  if(e.mech && e.mech.length){
+    h.push('<div class="dsec">它的机制</div>');
+    h.push(e.mech.map(m=>drow(esc(m[0]), safeHTML(m[1]))).join(''));
+  }
+  if(e.tip){ h.push('<div class="dsec">💡 应对思路</div>'); h.push(`<div class="cd-word" style="margin-top:4px">${safeHTML(e.tip)}</div>`); }
+  $('infoTitle').textContent = (e.avatar || '👹') + ' ' + e.name + ' · 详细状态';
+  $('infoBody').innerHTML = h.join('');
+  $('infoOv').classList.remove('hidden');
+}
+function hideInfo(){ $('infoOv').classList.add('hidden'); }
+$('infoClose').onclick = hideInfo;
+$('infoOk').onclick = hideInfo;
+$('infoOv').addEventListener('click', ev=>{ if(ev.target === $('infoOv')) hideInfo(); });
+document.addEventListener('keydown', ev=>{ if(ev.key === 'Escape') hideInfo(); });
+$('enemyBox').addEventListener('click', ev=>{ if(S && S.enemy && !ev.target.closest('.cd-ov')) showEnemyDetail(); });
 
 function renderOverlays(){
   const me = S.me;
@@ -1511,6 +1810,7 @@ function renderOverlays(){
     $('endTitle').style.color = win ? '#6fe3a0' : '#ff7a8a';
     $('endSub').innerHTML = win ? `15 层全清 · 你剩下 ${S.me.hp}/${S.me.maxHp} 生命，攒下 ${S.me.gold} 金币`
       : `倒在第 ${S.floor} 层。刷新或点下面的按钮可以再来一局。`;
+    $('endMemoryHint').classList.toggle('hidden', !S.ally);
   } else $('endOv').classList.add('hidden');
 }
 
@@ -1549,6 +1849,54 @@ const chatInput = $('chatIn'), chatSendBtn = $('chatSend');
 let chatTab = 'team', chatSig = '', clearAfter = 0, teamUnread = 0;
 let aiMessages = [], aiBusy = false, aiModelText = '连接中…';
 
+/* ---------- 侧栏：聊天 / 日志共用一个区域 ---------- */
+let sideView = 'chat';
+function sideOpen(view){
+  sideView = view === 'log' ? 'log' : 'chat';
+  const p = $('chatPanel');
+  p.classList.add('expanded', 'open');
+  p.dataset.view = sideView;
+  $('logPane').classList.toggle('hidden', sideView !== 'log');
+  $('chatView').classList.toggle('hidden', sideView === 'log');
+  $('railChat').classList.toggle('on', sideView === 'chat');
+  $('railLog').classList.toggle('on', sideView === 'log');
+  $('chatClear').classList.toggle('hidden', sideView === 'log');
+  if(sideView === 'log'){
+    $('chatTitle').textContent = '📜 战斗日志';
+    $('chatModel').textContent = '和队友频道共用这块区域';
+    renderLogDock();
+  } else {
+    $('chatTitle').textContent = chatTab === 'team' ? '💬 队友频道' : '🤖 AI 助手';
+    updateHead();
+    const el = chatTab === 'team' ? teamLog : aiLog;
+    el.scrollTop = el.scrollHeight;
+    if(chatTab === 'team'){ teamUnread = 0; paintUnread(); }
+    setTimeout(()=>{ try{ chatInput.focus(); }catch(e){} }, 120);
+  }
+}
+function sideClose(){
+  const p = $('chatPanel');
+  p.classList.remove('expanded', 'open');
+}
+function sideToggle(view){
+  const p = $('chatPanel');
+  if(p.classList.contains('expanded') && sideView === view) sideClose();
+  else sideOpen(view);
+}
+$('railChat').onclick = ()=> sideToggle('chat');
+$('railLog').onclick = ()=> sideToggle('log');
+$('railFold').onclick = sideClose;
+/* 日志筛选 / 搜索 */
+$('dockLogSearch').addEventListener('input', e=>{ dockLogTerm = e.target.value; renderLogDock(); });
+$('dockLogBottom').onclick = ()=>{ const b = $('log'); b.scrollTop = b.scrollHeight; };
+$('dockLogTabs').addEventListener('click', e=>{
+  const b = e.target.closest('[data-lf]');
+  if(!b) return;
+  dockLogFilter = b.dataset.lf;
+  $('dockLogTabs').querySelectorAll('[data-lf]').forEach(x=>x.classList.toggle('on', x === b));
+  renderLogDock();
+});
+
 /* ---------- 频道切换 ---------- */
 function setTab(t){
   chatTab = t;
@@ -1556,7 +1904,7 @@ function setTab(t){
   teamLog.style.display = t==='team' ? 'flex' : 'none';
   aiLog.style.display   = t==='ai'   ? 'flex' : 'none';
   chatInput.placeholder = t==='team' ? '和队友说点什么…（Enter 发送）' : '问 AI 点什么…（Enter 发送）';
-  $('chatTitle').textContent = t==='team' ? '💬 队友频道' : '🤖 AI 助手';
+  if(sideView !== 'log') $('chatTitle').textContent = t==='team' ? '💬 队友频道' : '🤖 AI 助手';
   if(t==='team'){ teamUnread = 0; paintUnread(); }
   updateHead();
   const el = t==='team' ? teamLog : aiLog;
@@ -1567,8 +1915,20 @@ function paintUnread(){
   const u = $('teamUnread');
   u.textContent = teamUnread > 99 ? '99+' : teamUnread;
   u.classList.toggle('hide', !teamUnread);
+  const rb = $('railChatBadge');
+  if(rb){
+    rb.textContent = teamUnread > 99 ? '99+' : teamUnread;
+    rb.classList.toggle('hidden', !teamUnread);
+  }
+}
+/* 当前聊天内容是否正显示在眼前（收起 / AI 页 / 日志页都算看不到） */
+function chatOnScreen(){
+  const p = $('chatPanel');
+  const opened = window.innerWidth <= 900 ? p.classList.contains('open') : p.classList.contains('expanded');
+  return opened && sideView === 'chat' && chatTab === 'team';
 }
 function updateHead(){
+  if($('chatPanel').dataset.view === 'log') return;   // 日志页不显示队友在线状态
   if(chatTab === 'ai'){ $('chatModel').textContent = aiModelText; $('chatDot').classList.remove('off'); return; }
   if(SEAT < 0){ $('chatModel').textContent = '未加入房间'; $('chatDot').classList.add('off'); return; }
   if(!S || !S.ally){ $('chatModel').textContent = '等待队友加入…'; $('chatDot').classList.add('off'); return; }
@@ -1592,7 +1952,7 @@ function renderChat(){
       + '<span style="color:#69748a">说话期间不会自动结束你的回合</span></div>';
     return;
   }
-  if(list.length > prev && chatTab !== 'team'){          // 在 AI 页时有新消息 → 未读角标
+  if(list.length > prev && !chatOnScreen()){   // 没正看着队友频道 → 侧栏图标上挂未读
     teamUnread += list.length - prev;
     paintUnread();
   }
@@ -1803,12 +2163,11 @@ $('chatClear').addEventListener('click', ()=>{
   }
 });
 
-// 手机端：悬浮按钮开/关聊天抽屉
+// 手机端：悬浮按钮开/关侧栏（默认回到上次看的那一页）
 function toggleChat(force){
   const p = $('chatPanel');
   const open = force!==undefined ? force : !p.classList.contains('open');
-  p.classList.toggle('open', open);
-  if(open){ chatInput.focus(); const el = chatTab==='team' ? teamLog : aiLog; el.scrollTop = el.scrollHeight; }
+  if(open) sideOpen(sideView); else sideClose();
 }
 $('chatFab').addEventListener('click', ()=>toggleChat());
 $('chatClose').addEventListener('click', ()=>toggleChat(false));
@@ -1816,6 +2175,7 @@ $('chatClose').addEventListener('click', ()=>toggleChat(false));
 // 进场提示（只出现在 AI 页）
 addBubble('ai').setText('这里是 AI 助手。想跟队友说话，切到「👥 队友」那栏就行，那边是实时同步的。');
 setTab('team');
+$('railChat').classList.add('on');
 
 /* ============================================================
    一、背景音乐
@@ -2078,7 +2438,7 @@ function showDetail(d){
 (function initLongPress(){
   const ov = $('cdOv');
   const SEL = '.card,.tcard,.dcard';
-  let timer=null, target=null, sx=0, sy=0, suppress=0;
+  let timer=null, target=null, sx=0, sy=0, suppress=0, openedAt=0;
   function cancel(){
     if(timer){ clearTimeout(timer); timer=null; }
     if(target){ target.classList.remove('pressing'); target=null; }
@@ -2093,6 +2453,7 @@ function showDetail(d){
     }
     if(!d || !d.name) return;
     suppress = Date.now() + 700;          // 松手那一下别把牌打出去
+    openedAt = Date.now();
     showDetail(d);
   }
   document.addEventListener('pointerdown', e=>{
@@ -2118,7 +2479,12 @@ function showDetail(d){
   document.addEventListener('click', e=>{
     if(Date.now() < suppress && e.target.closest(SEL)){ e.stopPropagation(); e.preventDefault(); }
   }, true);
-  ov.addEventListener('click', e=>{ if(e.target === ov) hideDetail(); });
+  ov.addEventListener('click', e=>{
+    /* 手机上长按会在松手时补一个 click；弹层刚出现时这个 click 常落在遮罩上，
+       会让人误以为「一松手就关掉了」。刚打开 400ms 内忽略遮罩点击。 */
+    if(Date.now() - openedAt < 400) return;
+    if(e.target === ov) hideDetail();
+  });
   document.addEventListener('keydown', e=>{ if(e.key === 'Escape') hideDetail(); });
 })();
 
@@ -2520,7 +2886,7 @@ function showDetail(d){
 
   /* ---------- 入口绑定 ---------- */
   q('wx2CodexBtn').onclick = ()=>{ openOv('wx2CodexOv'); renderCxTabs(); loadCodex(); };
-  q('wx2LogBtn').onclick = ()=>{ openOv('wx2LogOv'); renderLogTabs(); renderLog(); };
+  q('wx2LogBtn').onclick = ()=>{ if(window.sideOpen) window.sideOpen('log'); else { openOv('wx2LogOv'); renderLogTabs(); renderLog(); } };
   q('wx2SetBtn').onclick = ()=>{ openOv('wx2SetOv'); syncAudioUI(); syncCfgFromState(); renderCfg(); };
   q('wx2JoinCodex').onclick = ()=>{ openOv('wx2CodexOv'); renderCxTabs(); loadCodex(); };
   q('wx2JoinSet').onclick = ()=>{ openOv('wx2SetOv'); syncAudioUI(); renderCfg(); };

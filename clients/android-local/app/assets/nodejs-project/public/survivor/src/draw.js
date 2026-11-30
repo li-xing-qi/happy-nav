@@ -4017,10 +4017,16 @@ Object.assign(I18N_DICT, {
 
         // ===== 小地图（右上角半透明，显示整个2倍地图+视野框+敌我位置） =====
         function drawMinimap() {
-            const mw = 190;
+            // 手机竖屏：画面左右被裁切，小地图缩小并贴到「可视区」右上角，
+            // 视野框按真实可视宽度计算（由 mobile.js 写入 window.__svMini）。
+            const _mini = window.__svMini;
+            const mw = _mini ? _mini.mw : 190;
             const mh = Math.round(mw * MAP_HEIGHT / MAP_WIDTH);
-            const mx = WIDTH - mw - 14;
-            const my = 14;
+            const mx = _mini ? _mini.mx : WIDTH - mw - 14;
+            const my = _mini ? _mini.my : 14;
+            const viewW = _mini ? _mini.viewW : WIDTH;
+            const viewH = _mini ? _mini.viewH : HEIGHT;
+            const viewOX = (WIDTH - viewW) / 2;
             const sx = mw / MAP_WIDTH;
             const sy = mh / MAP_HEIGHT;
 
@@ -4039,11 +4045,11 @@ Object.assign(I18N_DICT, {
             // 当前视野范围小方框
             ctx.strokeStyle = '#ffee44';
             ctx.lineWidth = 1.5;
-            ctx.strokeRect(mx + camX * sx, my + camY * sy, WIDTH * sx, HEIGHT * sy);
+            ctx.strokeRect(mx + (camX + viewOX) * sx, my + camY * sy, viewW * sx, viewH * sy);
             // 视野框内淡填充
             ctx.globalAlpha = 0.08;
             ctx.fillStyle = '#ffee44';
-            ctx.fillRect(mx + camX * sx, my + camY * sy, WIDTH * sx, HEIGHT * sy);
+            ctx.fillRect(mx + (camX + viewOX) * sx, my + camY * sy, viewW * sx, viewH * sy);
             ctx.globalAlpha = 1;
 
             // 敌方点（红）/ 各类Boss点（不同颜色）

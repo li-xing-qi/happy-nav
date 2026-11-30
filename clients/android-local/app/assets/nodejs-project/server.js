@@ -55,7 +55,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { URL } = require('url');
-const { Room, MAX_PLAYERS } = require('./engine.js');
+const { Room, MAX_PLAYERS, previewCardDesc } = require('./engine.js');
 const CONTENT = require('./content.js');
 const AI_HOOK = require('./ai-hook.js');   /* App 内嵌版：小鱼自动回复 hook */
 
@@ -116,6 +116,17 @@ const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || '127.0.0.1';   /* App 沙箱内只需本机 WebView 访问，绝不监听外网 */
 const PUBLIC = path.join(__dirname, 'public');
 const DATA = process.env.DATA_DIR || path.join(__dirname, 'data');
+
+/* 本机版没有登录：管理员名字由 Android 壳在首次启动时写好（filesDir/local-admin.txt），
+   页面通过 /api/auth/me 读取；昵称等默认值直接跟随这个名字。 */
+const LOCAL_ADMIN_FILE = process.env.LOCAL_ADMIN_FILE || path.join(__dirname, '..', 'local-admin.txt');
+function localAdminName() {
+  try {
+    const s = fs.readFileSync(LOCAL_ADMIN_FILE, 'utf8').trim();
+    if (s) return s.slice(0, 24);
+  } catch (e) {}
+  return '管理员';
+}
 const UPLOADS = path.join(DATA, 'uploads');
 const CHATDIR = path.join(DATA, 'chat');
 const GODIR = path.join(DATA, 'gomoku');
@@ -155,7 +166,8 @@ function buildCodex() {
   const cards = Object.keys(C.POOL).map(id => {
     const c = C.POOL[id];
     return { id, name: c.name, cat: c.cat || '', kind: c.kind || '', cost: c.cost == null ? 0 : c.cost,
-      desc: c.desc || '', word: c.word || '', school: c.school || '',
+      desc: previewCardDesc(id) || c.desc || '', word: c.word || '', school: c.school || '',
+      scaleText: c.scale ? ('每 ' + c.scale.per + ' 张：' + Object.keys(c.scale).filter(k => k !== 'per' && k !== 'cap').map(k => ({ dmg: '伤害', block: '格挡', heal: '回复', gold: '金币', poison: '中毒', draw: '抽牌', vuln: '易伤' }[k] || k) + '+' + c.scale[k]).join('、') + (c.scale.cap != null ? ('（上限 +' + c.scale.cap + '）') : '')) : '',
       shopPrice: c.shopPrice == null ? null : c.shopPrice };
   });
   const talents = Object.keys(C.TALENTS).map(id => {
@@ -652,8 +664,9 @@ function sharedDigest(maxAgeMin = 180) {
       if (Number.isFinite(t) && now - t < maxAgeMin * 60 * 1000) {
         const mins = Math.round((now - t) / 60000);
         const when = mins < 1 ? '刚刚' : mins < 60 ? `${mins} 分钟前` : `${Math.round(mins / 60)} 小时前`;
-        const kind = obj.lastGame.type === 'gomoku' ? '五子棋' : '游戏';
-        bits.push(`【${when}的一局${kind}】${obj.lastGame.text}`);
+        const kind = obj.lastGame.gameName || (obj.lastGame.type === 'gomoku' ? '五子棋' : '游戏');
+        const raw = String(obj.lastGame.text || '').replace(/^[^：:]{1,12}(这局|这一局)(结束|通关)了?[：:]/, '').trim();
+        bits.push(`【${when}的一局${kind}】${raw}`);
       }
     }
     if (Array.isArray(obj.notes)) {
@@ -1164,6 +1177,11 @@ const server = http.createServer(safe(async (req, res) => {
     return res.end();
   }
 
+  /* ---------- 本机身份：给页面拿默认昵称用（无登录） ---------- */
+  if (p === '/api/auth/me') {
+    return json(res, { ok: true, uid: 'local', name: localAdminName(), admin: true });
+  }
+
   /* ---------- 页面 ---------- */
   if (p === '/' || p === '/index.html') return serveStatic(res, 'index.html');
   if (p === '/chat' || p === '/chat.html') return serveStatic(res, 'chat.html');
@@ -1189,20 +1207,22 @@ const server = http.createServer(safe(async (req, res) => {
     });
   }
 
-  /* ---------- 「并肩割草」静态资源：/survivor/src/… 等 ----------
-   * 19MB 的图片和 3MB 的脚本，不能走 no-store；文件名带 ?v= 或按内容命名，
-   * 所以给一天缓存很安全。 */
+  /* ---------- 「并肩割草」静态资源（目录逃逸保护） ----------
+   * 游戏目录有 src/、vendor/、assets/、data/ 多层相对路径，serveStatic 只处理单文件。 */
   if (p.startsWith('/survivor/')) {
     const sdir = path.join(PUBLIC, 'survivor');
-    /* u.pathname 是百分号编码的；三张 Boss 贴图文件名带中文，必须解码 */
+    /* 文件名里有中文（Boss 贴图），URL 传过来是 %E9%98%B6… 编码形式，必须先 decode */
     let rel;
-    try { rel = decodeURIComponent(p.slice(1)); } catch (e) { rel = p.slice(1); }
+    try { rel = decodeURIComponent(p.slice(1)); } catch { return send(res, 400, 'bad path', 'text/plain; charset=utf-8'); }
+    if (rel.indexOf('\u0000') >= 0) return send(res, 400, 'bad path', 'text/plain; charset=utf-8');
     const full = path.join(PUBLIC, rel);
     if (!full.startsWith(sdir)) return send(res, 403, 'forbidden', 'text/plain; charset=utf-8');
     return fs.readFile(full, (err, data) => {
       if (err) return send(res, 404, 'not found', 'text/plain; charset=utf-8');
-      send(res, 200, data, MIME[path.extname(full).toLowerCase()] || 'application/octet-stream',
-        { 'Cache-Control': 'public, max-age=86400' });
+      const ext = path.extname(full).toLowerCase();
+      /* 脚本也走 no-store：这个目录还在频繁改，按路径缓存会拿到旧脚本 */
+      const cache = (ext === '.html' || ext === '.js') ? 'no-store' : 'public, max-age=86400';
+      send(res, 200, data, MIME[ext] || 'application/octet-stream', { 'Cache-Control': cache });
     });
   }
 

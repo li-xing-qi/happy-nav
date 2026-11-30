@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b0f1a">
 <title>心有灵犀 · 双人默契</title>
+<script src="/landscape.js"></script>
 <style>
 /* ============ 基础 ============ */
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -1385,7 +1386,7 @@ html[data-lx="paper"] .lxo-msg{color:#eef2ff;}
     '<div class="lxj-sheet" role="dialog" aria-modal="true" aria-label="心有灵犀人机">' +
       '<h2>🐟 和 小鱼 心有灵犀</h2>' +
       '<p class="sub">你和小鱼各写一个词，两边都提交后同时揭晓；写得一样就算对上了。她会看你写的词，再想一个。</p>' +
-      '<div class="lxj-tip">💡 手机端不用房间号，点「开始」就和小鱼坐对面。想玩原来的双人同屏，点页面上的「← 返回同屏」。</div>' +
+      '<div class="lxj-tip">💡 固定房间 0000，点「开始」就和小鱼坐对面。想玩原来的双人同屏，点页面上的「← 返回同屏」。</div>' +
       '<p class="lxj-err" id="lxjErr"></p>' +
       '<div class="lxj-row"><button class="btn ghost" id="lxjCancel" type="button">取消</button>' +
         '<button class="btn primary" id="lxjGo" type="button">开始</button></div>' +
@@ -1441,6 +1442,18 @@ html[data-lx="paper"] .lxo-msg{color:#eef2ff;}
 
   /* ---------- 状态 ---------- */
   var mode = 'local', CODE = '', NAME = '', SEAT = -1, ST = null;
+  var DEFAULT_ROOM = '0000';
+  var ACCOUNT_NAME = '';
+  /* 昵称默认跟随首次启动时填的管理员名字（本机版没有登录，服务端直接回这个名字）。 */
+  var meReady = fetch('/api/auth/me', { credentials: 'same-origin' })
+    .then(function(r){ return r.json(); })
+    .then(function(me){
+      if (!me || !me.ok) return;
+      if (me.name) ACCOUNT_NAME = String(me.name).slice(0, 12);
+      if (me.uid) { PID = 'u' + me.uid; sset('lx_pid', PID); }
+    })
+    .catch(function(){});
+  function myName(){ return ACCOUNT_NAME || '玩家'; }
   var PID = sget('lx_pid', '');
   if (!PID) { PID = 'lx' + Math.random().toString(36).slice(2, 10); sset('lx_pid', PID); }
   var ES = null, pollT = null, pingT = null;
@@ -1738,13 +1751,13 @@ html[data-lx="paper"] .lxo-msg{color:#eef2ff;}
   function goYu(){ if (CODE) location.href = '/yu?room=' + encodeURIComponent(CODE); }
 
   function enter(code, name, silent){
-    /* 手机端只有一个房间：固定 LOCAL，桌面上的小鱼会自己坐上对面的位置 */
-    var c = String(code || 'LOCAL').trim().toUpperCase();
+    /* 本机版只有一个房间：固定 0000，小鱼会自动坐上对面的位置 */
+    var c = String(code || DEFAULT_ROOM).trim().toUpperCase();
     if (!/^[A-Za-z0-9_-]{1,12}$/.test(c)) {
       if (!silent) joinErr('房间号不合法');
       return Promise.resolve(false);
     }
-    var n = String(name || '').trim() || '我';
+    var n = String(name || '').trim() || myName();
     return post('/api/lx/enter', { code:c, pid:PID, name:n }).then(function(d){
       if (!d) { if (!silent) joinErr('连不上服务器'); return false; }
       if (d.error) { if (!silent) joinErr(d.error); else toast(d.error); return false; }
@@ -1784,7 +1797,7 @@ html[data-lx="paper"] .lxo-msg{color:#eef2ff;}
   $('#lxjCancel').addEventListener('click', function(){ join.hidden = true; });
   join.addEventListener('click', function(e){ if (e.target === join) join.hidden = true; });
   document.addEventListener('keydown', function(e){ if (e.key === 'Escape' && !join.hidden) join.hidden = true; });
-  function goJoin(){ join.hidden = true; enter('LOCAL', '我', false); }
+  function goJoin(){ join.hidden = true; enter(DEFAULT_ROOM, myName(), false); }
   $('#lxjGo').addEventListener('click', goJoin);
 
   [0, 1].forEach(function(i){
@@ -1802,7 +1815,7 @@ html[data-lx="paper"] .lxo-msg{color:#eef2ff;}
 
   /* ---------- 打开即进：手机端固定房间，小鱼自动坐对面 ----------
      进不去（服务没起来）就把面板亮出来当兜底，功能不丢。 */
-  enter('LOCAL', '我', true).then(function(ok){
+  enter(DEFAULT_ROOM, myName(), true).then(function(ok){
     if (!ok) join.hidden = false;
   });
 })();

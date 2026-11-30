@@ -88,8 +88,20 @@
                 console.warn('3D背景初始化失败：', e);
             }
         }
-        function animate3DBackground() {
+        let bgLastPaint = 0;
+        function animate3DBackground(ts) {
+            /* 只在大厅（开始界面）可见时画 3D 星空。
+             * 以前进战斗后这个 rAF 还在全速渲染 3500 颗星 + 星云 + 光环，
+             * 和 2D 主战场抢 GPU，是手机发热/掉帧的固定开销。 */
+            const startScreen = document.getElementById('startScreen');
+            const visible = !!(startScreen && startScreen.style.display !== 'none' && !document.hidden);
+            if (!visible) {
+                setTimeout(() => requestAnimationFrame(animate3DBackground), 300);
+                return;
+            }
             requestAnimationFrame(animate3DBackground);
+            if (ts && ts - bgLastPaint < 32) return;   // 背景 30fps 足够，不跟主循环抢满帧
+            bgLastPaint = ts || 0;
             if (!bgScene || !bgRenderer) return;
             for (const s of bgStars) {
                 s.mesh.rotation.y += 0.0003 * s.speed;

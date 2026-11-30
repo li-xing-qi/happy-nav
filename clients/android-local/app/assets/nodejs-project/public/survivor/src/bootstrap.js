@@ -40,7 +40,11 @@ Object.assign(I18N_DICT, {
             // 但 CSS 显示尺寸仍为 1280x770，游戏内容只显示在 canvas 左上角 1/4 区域。
             // 通过 Math.max(1, ...) 强制 dpr >= 1，避免内容被压缩到左上角。
             // 注意：不再调用 ctx.scale(dpr,dpr)，因为 gameLoop 每帧通过 setTransform(dpr,0,0,dpr,0,0) 统一设置变换矩阵
-            dpr = Math.max(1, Math.min(window.devicePixelRatio || 1, 2));  // 限制范围 [1, 2]，平衡画质与性能
+            // 手机端：画布最终会被 CSS 缩放裁切显示，dpr=2 只是把 1280×720 放大到 2560×1440
+            // 再缩回去，填充像素多 4 倍、手机 GPU 白扛。移动端固定 1，桌面仍按 1~2 取。
+            const _isMobileSkin = document.body.classList.contains('sv-mobile')
+                || ((navigator.maxTouchPoints || 0) > 0 && window.matchMedia('(max-width: 900px)').matches);
+            dpr = _isMobileSkin ? 1 : Math.max(1, Math.min(window.devicePixelRatio || 1, 2));  // 限制范围 [1, 2]，平衡画质与性能
             canvas.width = WIDTH * dpr;
             canvas.height = HEIGHT * dpr;
             canvas.style.width = WIDTH + 'px';

@@ -102,7 +102,7 @@ module.exports = function createLx(ctx) {
           r.users = j.users.slice(0, MAX_MEMBERS)
             .filter(u => u && u.pid)
             .map((u, i) => ({
-              pid: cleanStr(u.pid, 40), name: cleanStr(u.name, 12) || '小鱼',
+              pid: cleanStr(u.pid, 40), name: cleanStr(u.name, 12) || '玩家',
               avatar: cleanStr(u.avatar, 16) || '🐟', seat: i,
               lastSeen: Number(u.lastSeen) || 0, hits: []
             }));
@@ -471,7 +471,7 @@ module.exports = function createLx(ctx) {
           }
         }
         if (r.users.length >= MAX_MEMBERS) return json(res, { error: `房间 ${code} 已经满了（最多 2 人）`, full: true });
-        me = { pid, name: cleanStr(b.name, 12) || '小鱼', avatar: cleanStr(b.avatar, 16) || '🐟',
+        me = { pid, name: cleanStr(b.name, 12) || '玩家', avatar: cleanStr(b.avatar, 16) || '🐟',
           seat: r.users.length, lastSeen: Date.now(), hits: [] };
         r.users.push(me); fresh = true;
         pushLog(r, `${me.name} 游进了房间`);

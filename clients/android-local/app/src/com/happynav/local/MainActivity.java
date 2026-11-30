@@ -1,6 +1,8 @@
 package com.happynav.local;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.DialogInterface;
 import android.os.Bundle;
 import android.util.Log;
 import android.util.TypedValue;
@@ -8,6 +10,7 @@ import android.view.ViewGroup;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -24,7 +27,10 @@ public class MainActivity extends Activity {
     private static final String TAG = "NodeSpike";
     private static final int PORT = 3000;
     private static final String ASSET_DIR = "nodejs-project";
-    private static final String ASSET_VERSION = "1.3.0";
+    private static final String ASSET_VERSION = "1.4.0";
+    /* 首次启动填的管理员名字，放在 getFilesDir() 根下：
+     * 不属于 assets/nodejs-project，升级覆盖代码时永远不会被删。 */
+    private static final String ADMIN_FILE = "local-admin.txt";
 
     private native void startNode(String scriptPath);
 
@@ -68,6 +74,59 @@ public class MainActivity extends Activity {
         }
 
         final File projectDir = new File(getFilesDir(), ASSET_DIR);
+        String admin = readAdminName();
+        if (admin.isEmpty()) {
+            setStatus("第一次使用，请先起个名字");
+            promptAdminName(projectDir);
+        } else {
+            startServer(projectDir);
+        }
+    }
+
+    /* ---------------- 首次启动：输入名字作为默认管理员 ---------------- */
+
+    private String readAdminName() {
+        File f = new File(getFilesDir(), ADMIN_FILE);
+        if (!f.isFile()) return "";
+        return readAll(f).trim();
+    }
+
+    private void writeAdminName(String name) {
+        try {
+            writeAll(new File(getFilesDir(), ADMIN_FILE), name);
+        } catch (IOException e) {
+            Log.e(TAG, "save admin name failed", e);
+        }
+    }
+
+    private void promptAdminName(final File projectDir) {
+        final EditText input = new EditText(this);
+        input.setSingleLine(true);
+        input.setHint("例如：小鱼");
+        int pad = (int) (16 * getResources().getDisplayMetrics().density);
+        input.setPadding(pad, pad / 2, pad, pad / 2);
+
+        new AlertDialog.Builder(this)
+                .setTitle("给自己起个名字")
+                .setMessage("第一次使用，这个名字会作为本机默认管理员；之后直接进入，不用再填。")
+                .setView(input)
+                .setCancelable(false)
+                .setPositiveButton("进入", new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface d, int which) {
+                        String name = input.getText().toString().trim();
+                        if (name.isEmpty()) name = "管理员";
+                        if (name.length() > 24) name = name.substring(0, 24);
+                        writeAdminName(name);
+                        startServer(projectDir);
+                    }
+                })
+                .show();
+    }
+
+    /* ---------------- 启动本机 Node ---------------- */
+
+    private void startServer(final File projectDir) {
         try {
             copyAssets(ASSET_DIR, projectDir);
         } catch (IOException e) {
@@ -147,24 +206,32 @@ public class MainActivity extends Activity {
         });
     }
 
-    /** 递归拷贝 assets 目录；带版本标记，版本一致则跳过 */
+    /* ---------------- assets 解压：只覆盖代码，保留用户数据 ---------------- */
+
+    /** 递归拷贝 assets；版本一致则跳过。
+     *  升级（已有 .version 且版本不同）时不再整目录删除，只覆盖代码文件，
+     *  data/ 与 workspace/ 里的真实数据（聊天、房间、记忆、表情、人设）原样保留。 */
     private void copyAssets(String assetPath, File destDir) throws IOException {
         File marker = new File(destDir, ".version");
         if (marker.isFile() && ASSET_VERSION.equals(readAll(marker))) {
             Log.i(TAG, "assets up-to-date, skip copy");
             return;
         }
-        deleteRecursive(destDir);
-        copyDir(assetPath, destDir);
+        boolean fresh = !marker.isFile();
+        copyDir(assetPath, destDir, "", fresh);
         writeAll(marker, ASSET_VERSION);
     }
 
-    private void copyDir(String assetPath, File destDir) throws IOException {
+    private void copyDir(String assetPath, File destDir, String rel, boolean fresh) throws IOException {
         String[] children = getAssets().list(assetPath);
         if (children == null || children.length == 0) {
             // 单个文件
             if (destDir.isDirectory()) {
                 destDir = new File(destDir, new File(assetPath).getName());
+            }
+            if (!fresh && isUserDataPath(rel)) {
+                Log.i(TAG, "keep user data: " + rel);
+                return;
             }
             copyFile(assetPath, destDir);
             return;
@@ -173,8 +240,23 @@ public class MainActivity extends Activity {
             throw new IOException("mkdirs failed: " + destDir);
         }
         for (String child : children) {
-            copyDir(assetPath + "/" + child, new File(destDir, child));
+            String childRel = rel.isEmpty() ? child : rel + "/" + child;
+            copyDir(assetPath + "/" + child, new File(destDir, child), childRel, fresh);
         }
+    }
+
+    /** 升级时绝不覆盖的文件（相对 nodejs-project 的路径）。
+     *  data/ 是聊天记录、房间存档、上传；workspace/ 下是人设、记忆、心情、表情库。 */
+    private boolean isUserDataPath(String rel) {
+        if (rel == null || rel.isEmpty()) return false;
+        if (rel.equals("data") || rel.startsWith("data/")) return true;
+        if (rel.equals("workspace/AGENTS.md") || rel.equals("workspace/MEMORY.md")
+                || rel.equals("workspace/chatlog.jsonl") || rel.equals("workspace/shared-state.json")
+                || rel.equals("workspace/config.json")) return true;
+        return rel.startsWith("workspace/data/")
+                || rel.startsWith("workspace/memory/data/")
+                || rel.startsWith("workspace/memes/")
+                || rel.startsWith("workspace/pics/");
     }
 
     private void copyFile(String assetPath, File dest) throws IOException {
@@ -221,16 +303,6 @@ public class MainActivity extends Activity {
         } finally {
             out.close();
         }
-    }
-
-    private void deleteRecursive(File f) {
-        File[] kids = f.listFiles();
-        if (kids != null) {
-            for (File k : kids) {
-                deleteRecursive(k);
-            }
-        }
-        f.delete();
     }
 
     @Override

@@ -106,6 +106,10 @@
   .secrow{margin:32px 0 12px;display:flex;align-items:baseline;gap:10px;border-top:1px solid var(--line);padding-top:16px;}
   .secrow h2{font-size:13px;font-weight:700;letter-spacing:.12em;}
   .secrow span{font-size:11px;color:var(--ink-3);letter-spacing:.08em;}
+  /* 小游戏列表页的「返回首页」：靠右，不抢标题 */
+  .secrow .backlink{margin-left:auto;font-size:12px;color:var(--ink-3);text-decoration:none;
+    letter-spacing:.04em;border-bottom:1px solid transparent;padding-bottom:1px;}
+  .secrow .backlink:hover{color:var(--accent);border-bottom-color:var(--accent);}
   html[data-bg="sea"] .secrow span{color:var(--ink-3);}
 
   /* ================= 模式卡 ================= */
@@ -337,8 +341,15 @@
     <p class="lead">把想玩的东西放在一个入口。免注册，同一个房间号就能会合；<br>想认真聊就进「与鱼」，想比一比默契就翻开「心有灵犀」。</p>
   </div>
 
-  <div class="secrow"><h2>入口</h2><span id="modeCount">2 聊天 · 3 游戏</span></div>
-  <div class="grid" id="modeGrid"></div>
+  <div id="homeView">
+    <div class="secrow"><h2>入口</h2><span id="modeCount">2 聊天 · 5 游戏</span></div>
+    <div class="grid" id="modeGrid"></div>
+  </div>
+
+  <div id="gamesView" class="hidden">
+    <div class="secrow"><h2>小游戏</h2><span id="gameCount"></span><a class="backlink" id="gamesBack" href="#">← 返回首页</a></div>
+    <div class="grid" id="gameGrid"></div>
+  </div>
 
   <footer class="foot">
     <div>联机方式：同一个房间号 · 数据存在你自己的服务器上</div>
@@ -373,6 +384,10 @@
       <div class="row">
         <div class="rlabel">点击音效<small>很轻的「嗒」一声，明显低于背景音乐</small></div>
         <button class="switch on" id="sfxBtn" aria-pressed="true">开</button>
+      </div>
+      <div class="row">
+        <div class="rlabel">自动横屏<small>安卓手机进入小游戏时尝试横屏；锁不了就保持竖屏</small></div>
+        <button class="switch" id="landBtn" aria-pressed="false">关</button>
       </div>
     </section>
 
@@ -511,63 +526,99 @@
     }
   ];
 
-  /* 首页入口的分组顺序与标题（卡片按 m.group 归组；加新组只改这里） */
-  var GROUPS = [
-    { id: 'chat', label: '聊天' },
-    { id: 'game', label: '游戏' }
-  ];
+  /* 首页不再平铺游戏：只留一张「小游戏」入口卡，游戏列表收进 #games 视图。
+     每张游戏卡的编号 / 图标 / 描述 / 落点全部沿用 MODES 里的原值。 */
+  var GAMES_ENTRY = {
+    id: 'games', href: '#games', no: '03 / GAMES', name: '小游戏', go: '挑一款玩',
+    desc: '万象牌、五子棋、并肩割草、心有灵犀、海龟汤都收在这里，点开再挑。',
+    accent: '#5b6b7a', soft: '#eef2f6', grad: 'linear-gradient(135deg,#f5f8fb 0%,#ffffff 72%)',
+    icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg>'
+  };
+
+  function makeCard(m) {
+    var a = document.createElement('a');
+    a.className = 'entry';
+    a.href = m.href;
+    a.dataset.mode = m.id;
+    a.style.setProperty('--accent', m.accent);
+    a.style.setProperty('--accent-soft', m.soft);
+    a.style.setProperty('--grad', m.grad);
+    a.innerHTML = '<span class="swoosh" aria-hidden="true"></span>' +
+      '<div class="no">' + m.no + '</div>' +
+      '<div class="name"><span class="mark">' + m.icon + '</span>' + m.name + '</div>' +
+      '<div class="desc">' + m.desc + '</div>' +
+      '<div class="go">' + m.go + ' <span aria-hidden="true">→</span></div>';
+    return a;
+  }
+
+  function groupHead(text) {
+    var d = document.createElement('div');
+    d.className = 'grp';
+    d.textContent = text;
+    return d;
+  }
 
   function renderModes() {
-    var grid = $('modeGrid');
-    if (!grid) return;
+    var home = $('modeGrid'), games = $('gameGrid');
+    if (!home || !games) return;
+    var chatItems = MODES.filter(function (m) { return m.group === 'chat'; });
+    var gameItems = MODES.filter(function (m) { return m.group === 'game'; });
+
     var frag = document.createDocumentFragment();
-    /* 按组渲染：组标题跨整行，只有该组有卡片时才出现（空组不出标题） */
-    var counts = [];
-    GROUPS.forEach(function (g) {
-      var items = MODES.filter(function (m) { return m.group === g.id; });
-      if (!items.length) return;
-      counts.push(items.length + ' ' + g.label);
-      var head = document.createElement('div');
-      head.className = 'grp';
-      head.textContent = g.label;
-      frag.appendChild(head);
-      items.forEach(function (m) {
-        var a = document.createElement('a');
-        a.className = 'entry';
-        a.href = m.href;
-        a.dataset.mode = m.id;
-        a.style.setProperty('--accent', m.accent);
-        a.style.setProperty('--accent-soft', m.soft);
-        a.style.setProperty('--grad', m.grad);
-        a.innerHTML = '<span class="swoosh" aria-hidden="true"></span>' +
-          '<div class="no">' + m.no + '</div>' +
-          '<div class="name"><span class="mark">' + m.icon + '</span>' + m.name + '</div>' +
-          '<div class="desc">' + m.desc + '</div>' +
-          '<div class="go">' + m.go + ' <span aria-hidden="true">→</span></div>';
-        frag.appendChild(a);
-      });
-    });
-    grid.appendChild(frag);
+    frag.appendChild(groupHead('聊天'));
+    chatItems.forEach(function (m) { frag.appendChild(makeCard(m)); });
+    frag.appendChild(groupHead('游戏'));
+    frag.appendChild(makeCard(GAMES_ENTRY));
+    home.appendChild(frag);
+
+    var gfrag = document.createDocumentFragment();
+    gameItems.forEach(function (m) { gfrag.appendChild(makeCard(m)); });
+    games.appendChild(gfrag);
+
     var c = $('modeCount');
-    if (c) c.textContent = counts.join(' · ');
+    if (c) c.textContent = chatItems.length + ' 聊天 · ' + gameItems.length + ' 游戏';
+    var gc = $('gameCount');
+    if (gc) gc.textContent = gameItems.length + ' 款';
   }
   renderModes();
 
+  /* ---------- 视图切换：首页 ⇄ 小游戏列表（用 #games，浏览器后退键可用） ---------- */
+  function showView(name) {
+    var home = $('homeView'), games = $('gamesView');
+    if (!home || !games) return;
+    var isGames = name === 'games';
+    home.classList.toggle('hidden', isGames);
+    games.classList.toggle('hidden', !isGames);
+    /* 卡片上残留的「正在离场」标记要清掉，否则回来后再点没反应 */
+    var es = document.querySelectorAll('.entry');
+    for (var i = 0; i < es.length; i++) {
+      es[i].dataset.leaving = '';
+      es[i].classList.remove('launch');
+    }
+  }
+  function syncView() { showView(location.hash === '#games' ? 'games' : 'home'); }
+  window.addEventListener('hashchange', syncView);
+  syncView();
+
   /* ---------- 卡片点击：轻动效后跳转，绝不因为动画卡住 ---------- */
-  var grid = $('modeGrid');
-  grid.addEventListener('click', function (e) {
-    var a = e.target.closest ? e.target.closest('a.entry') : null;
-    if (!a) return;
-    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;  // 新窗口等交给浏览器
-    var href = a.getAttribute('href');
-    var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (reduce) return;                                                             // 无动画，直接跳
-    if (a.dataset.leaving === '1') { e.preventDefault(); return; }
-    e.preventDefault();
-    a.dataset.leaving = '1';
-    a.classList.add('launch');
-    setTimeout(function () { location.assign(href); }, 280);                        // 动效结束后一定跳转
-  });
+  function bindEntries(box) {
+    if (!box) return;
+    box.addEventListener('click', function (e) {
+      var a = e.target.closest ? e.target.closest('a.entry') : null;
+      if (!a) return;
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;  // 新窗口等交给浏览器
+      var href = a.getAttribute('href');
+      var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (reduce) return;                                                             // 无动画，直接跳
+      if (a.dataset.leaving === '1') { e.preventDefault(); return; }
+      e.preventDefault();
+      a.dataset.leaving = '1';
+      a.classList.add('launch');
+      setTimeout(function () { location.assign(href); }, 280);                        // 动效结束后一定跳转
+    });
+  }
+  bindEntries($('modeGrid'));
+  bindEntries($('gameGrid'));
 
   /* ---------- 静谧背景颗粒（纯 CSS 动画，无图片） ---------- */
   (function dust() {
@@ -817,6 +868,25 @@
   });
   musicBtn.addEventListener('click', function () { A.toggleMute(); });
   sfxBtn.addEventListener('click', function () { A.setSfx(!A.state().sfxOn); });
+
+  /* ---------- 自动横屏：按设备记忆，进入小游戏时由 /landscape.js 读取 ---------- */
+  var LAND_KEY = 'wnav_auto_landscape';
+  var landBtn = $('landBtn');
+  function paintLand() {
+    var on = false;
+    try { on = localStorage.getItem(LAND_KEY) === '1'; } catch (e) {}
+    landBtn.textContent = on ? '开' : '关';
+    landBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    landBtn.classList.toggle('on', on);
+  }
+  if (landBtn) {
+    landBtn.addEventListener('click', function () {
+      var on = landBtn.getAttribute('aria-pressed') === 'true';
+      try { localStorage.setItem(LAND_KEY, on ? '0' : '1'); } catch (e) {}
+      paintLand();
+    });
+    paintLand();
+  }
 
   /* ---------- 背景音乐：场景 / 逐首挑 / 上一首下一首 ----------
    * 这些原来散在「与鱼」页头（一个 ♪ 按钮），用户嫌图标多、而且音乐是全站的，
