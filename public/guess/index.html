@@ -264,18 +264,17 @@
 <section id="join">
   <div class="jcard">
     <div class="jbrand"><span class="seal">词</span>猜词</div>
-    <p class="jlead">两个人各写下一个词，轮流提问或猜词，一次只能做一件事。谁先猜中对方的词谁获胜；赢了还能让对方接着猜。</p>
+    <p class="jlead">两个人各写下一个词，轮流提问或猜词，一次只能做一件事。谁先猜中对方的词谁获胜；赢了还能让对方接着猜。默认房号 0000，两人打开同一页直接进同一间即可会合。</p>
 
     <div class="acct">以「<b id="acctName">读取账号中…</b>」的身份进入<small>名字跟随账号</small></div>
 
     <div class="field">
       <label>房间号</label>
-      <input id="roomIn" class="jinput" maxlength="12" placeholder="例如 GUESS1" autocomplete="off" spellcheck="false">
+      <input id="roomIn" class="jinput" maxlength="12" placeholder="默认 0000" autocomplete="off" spellcheck="false">
     </div>
 
     <button id="enterBtn" class="jbtn">进房间</button>
     <div class="jrow">
-      <button id="randBtn" class="jlink" type="button">随机开一间</button>
       <a class="jlink" href="/">返回首页</a>
     </div>
     <div id="joinMsg" class="jmsg"></div>
@@ -363,7 +362,8 @@
   var CODE = '', STATE = null, ES = null, POLL = null;
   var busy = false, mode = 'chat', toastTimer = null, confirmFn = null;
   var lastPhase = '', lastPendingId = 0, roomsTimer = null;
-  var ACCOUNT_NAME = '我';
+  var ACCOUNT_NAME = '玩家';
+  var DEFAULT_ROOM = '0000';
 
   var PHASE_CN = { lobby: '等人', words: '写词', playing: '进行中', won: '胜负已分', continue: '加赛', over: '已结束' };
 
@@ -403,14 +403,23 @@
   var accountReady = fetch('/api/auth/me', { credentials: 'same-origin' })
     .then(function (r) { return r.json(); })
     .then(function (me) {
-      if (me && me.ok && me.name) ACCOUNT_NAME = String(me.name).slice(0, 12);
+      if (me && me.ok) {
+        if (me.name) ACCOUNT_NAME = String(me.name).slice(0, 12);
+        /* 座位标识跟账号走：同一个号刷新 / 换标签页都会回到原座位。
+           固定房号 0000 下，若每次都用随机 PID，关页面就会留下
+           「幽灵座位」把房间占满，所以这里跟「心有灵犀」保持一致。 */
+        if (me.uid) { PID = 'u' + me.uid; localStorage.setItem('guess_pid', PID); }
+      }
       var el = $('acctName');
       if (el) el.textContent = ACCOUNT_NAME;
     })
-    .catch(function () {});
+    .catch(function () {
+      var el = $('acctName');
+      if (el) el.textContent = ACCOUNT_NAME;
+    });
 
   var qs = new URLSearchParams(location.search);
-  $('roomIn').value = (qs.get('room') || '').toUpperCase();
+  $('roomIn').value = String(qs.get('room') || DEFAULT_ROOM).toUpperCase();
   $('roomIn').addEventListener('input', function (e) {
     e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, '');
   });
@@ -422,17 +431,10 @@
     el.className = 'jmsg' + (ok ? ' ok' : '');
   }
 
-  $('randBtn').onclick = function () {
-    var s = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', c = '';
-    for (var i = 0; i < 5; i++) c += s[Math.floor(Math.random() * s.length)];
-    $('roomIn').value = c;
-    $('roomIn').focus();
-  };
-
   async function enterRoom() {
     var code = $('roomIn').value.trim().toUpperCase();
     await accountReady;
-    if (!code) return jmsg('先填个房间号，或者点「随机开一间」');
+    if (!code) return jmsg('先填个房间号，默认 0000');
     $('enterBtn').disabled = true;
     jmsg('正在连接…', true);
     fetch('/api/guess/enter', {

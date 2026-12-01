@@ -239,7 +239,7 @@ function reset(patch = {}) {
    *   ② 断言原来写成 `hasTools === hasMood`，于是「两边都没有」也算绿，
    *      结果灵犀那条通道漏接被写成了「通过」。假绿比没测更糟。
    * 现在改成显式名单：名单内的必须两个都有，名单外的必须显式列在排除表里并写原因。 */
-  const MOOD_SCENES = ['chat', 'gomoku', 'card', 'soup', 'survivor'];
+  const MOOD_SCENES = ['chat', 'gomoku', 'card', 'soup', 'survivor', 'guess'];
   /* 灵犀不收：它每轮只让模型回一个词（maxTokens 20），塞 12 行心情进去既没地方放也没有工具循环
    * 海龟汤主持人 / 割草联机队友也不收：前者只做判定和固定台词，后者纯本地策略不调模型，
    * 两者都没有「让语气随心情变」的自由生成面。 */

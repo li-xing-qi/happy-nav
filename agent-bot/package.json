@@ -6,7 +6,7 @@
   "main": "index.js",
   "scripts": {
     "start": "node index.js",
-    "check": "node --check index.js && node --check core.js && node --check config.js && node --check yufish.js && node --check tools.js && node --check lib/remember.js && node --check scenes/chat.js && node --check scenes/card.js && node --check scenes/gomoku.js && node --check scenes/lingxi.js"
+    "check": "node --check index.js && node --check core.js && node --check config.js && node --check yufish.js && node --check tools.js && node --check lib/remember.js && node --check scenes/chat.js && node --check scenes/card.js && node --check scenes/gomoku.js && node --check scenes/lingxi.js && node --check scenes/guess.js"
   },
   "license": "PolyForm-Noncommercial-1.0.0",
   "engines": {

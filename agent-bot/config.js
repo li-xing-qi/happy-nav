@@ -151,6 +151,7 @@ const BOTS = {
   card: { pid: pick('CARD_PID') || 'ai-teammate', name: pick('CARD_NAME') || IDENTITY.aiName },
   gomoku: { pid: pick('GOMOKU_PID') || 'go-fish', name: pick('GOMOKU_NAME') || IDENTITY.aiName },
   lingxi: { pid: pick('LINGXI_PID') || 'lx-fish', name: pick('LINGXI_NAME') || IDENTITY.aiName },
+  guess: { pid: pick('GUESS_PID') || 'guess-fish', name: pick('GUESS_NAME') || IDENTITY.aiName },
   survivor: { pid: pick('SURVIVOR_PID') || 'survivor-fish', name: pick('SURVIVOR_NAME') || IDENTITY.aiName },
   /* 海龟汤两份适配器：soup=参与者，soupHost=主持人（同一只鱼，不同 PID） */
   soup: { pid: pick('SOUP_PID') || 'soup-fish', name: pick('SOUP_NAME') || IDENTITY.aiName },
