@@ -31,13 +31,23 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--base', required=True)
     ap.add_argument('--dex', required=True)
-    ap.add_argument('--libs', required=True, help='jniLibs/<abi> 目录')
+    ap.add_argument('--libs-root', help='jniLibs 根目录（含 arm64-v8a / armeabi-v7a / x86_64 等子目录）')
+    ap.add_argument('--libs', help='单个 ABI 目录（兼容旧用法）')
     ap.add_argument('--assets', required=False, help='assets 源目录（aapt2 在 Windows 会把路径写成反斜杠，故自行打包）')
     ap.add_argument('--out', required=True)
     a = ap.parse_args()
 
-    abi = os.path.basename(os.path.normpath(a.libs))
-    libdir = os.path.dirname(os.path.normpath(a.libs))
+    abi_dirs = []
+    if a.libs_root:
+        root = os.path.normpath(a.libs_root)
+        for name in sorted(os.listdir(root)):
+            p = os.path.join(root, name)
+            if os.path.isdir(p):
+                abi_dirs.append((name, p))
+    elif a.libs:
+        abi_dirs.append((os.path.basename(os.path.normpath(a.libs)), os.path.normpath(a.libs)))
+    else:
+        raise SystemExit('必须提供 --libs-root 或 --libs')
 
     with zipfile.ZipFile(a.base) as zin, zipfile.ZipFile(a.out, 'w') as zout:
         names = zin.namelist()
@@ -61,11 +71,15 @@ def main():
                     n_assets += 1
         print('assets 文件数: %d' % n_assets)
 
-        for fn in sorted(os.listdir(a.libs)):
-            p = os.path.join(a.libs, fn)
-            if os.path.isfile(p):
-                with open(p, 'rb') as f:
-                    add(zout, 'lib/%s/%s' % (abi, fn), f.read())
+        for abi, libdir in abi_dirs:
+            n_libs = 0
+            for fn in sorted(os.listdir(libdir)):
+                p = os.path.join(libdir, fn)
+                if os.path.isfile(p):
+                    with open(p, 'rb') as f:
+                        add(zout, 'lib/%s/%s' % (abi, fn), f.read())
+                    n_libs += 1
+            print('lib/%s: %d 个 .so' % (abi, n_libs))
 
     print('wrote %s (%d bytes)' % (a.out, os.path.getsize(a.out)))
     with zipfile.ZipFile(a.out) as z:

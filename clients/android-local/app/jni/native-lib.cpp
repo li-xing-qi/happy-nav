@@ -12,7 +12,7 @@ static std::string g_script_path;
 static char* g_argv[2];
 
 extern "C" JNIEXPORT void JNICALL
-Java_com_happynav_local_MainActivity_startNode(JNIEnv* env, jobject /*thiz*/, jstring scriptPath) {
+Java_com_happynav_local_MainActivity_startNode(JNIEnv* env, jclass /*clazz*/, jstring scriptPath) {
     const char* path = env->GetStringUTFChars(scriptPath, nullptr);
     g_script_path.assign(path ? path : "");
     env->ReleaseStringUTFChars(scriptPath, path);

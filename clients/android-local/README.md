@@ -5,8 +5,8 @@
 （AI 对话除外，那部分要连自己的大模型接口）。
 
 - 包名：`com.happynav.local`
-- 运行时：nodejs-mobile **v18.20.4**（arm64-v8a）
-- 版本：**1.5.0**（versionCode 6；页面 / 万象牌 / 与鱼 / 心有灵犀 / 海龟汤 / 猜词 / 并肩割草 / 四层记忆 / 语音消息）
+- 运行时：nodejs-mobile **v18.20.4**（arm64-v8a / armeabi-v7a / x86_64 三 ABI 单包）
+- 版本：**1.7.0**（versionCode 8；页面 / 万象牌 / 与鱼 / 心有灵犀 / 海龟汤 / 猜词 / 并肩割草 / 四层记忆 / 语音消息 / 后台常驻 / 消息通知）
 - 与 `clients/android/`（套壳指向线上服务器的版本）**完全独立**：这个是把服务端
   整套搬进手机跑。
 
@@ -26,7 +26,9 @@ app/
 ├─ AndroidManifest.xml            minSdk 24 / targetSdk 34 / usesCleartextTraffic
 ├─ res/values/strings.xml         app_name 等基础资源（aapt2 需要）
 ├─ src/com/happynav/local/
-│   └─ MainActivity.java          assets 解压 → 加载 so → 起 Node 线程 → 轮询端口 → WebView
+│   ├─ MainActivity.java          账号名弹窗 → 加载前端 → 起 Node → 轮询端口 → WebView
+│   ├─ NodeRunner.java            assets 解压（保留用户数据）+ 保证 Node 只启动一次
+│   └─ LocalServerService.java    常驻前台服务：重建时拉起 Node；轮询新消息并发系统通知
 ├─ jni/native-lib.cpp             导出 startNode()，调用 node::Start
 ├─ include/node/                  nodejs-mobile 头文件（★不入库，自行准备）
 ├─ jniLibs/arm64-v8a/             libnode.so 等运行时（★不入库，自行准备）
@@ -135,7 +137,7 @@ cd clients/android-local
 bash build.sh
 ```
 
-产物：`build/happy-nav-local-1.5.apk`（含 libnode.so 约 115MB）。
+产物：`build/happy-nav-local-1.7.apk`（三 ABI 的 libnode.so 一起打包，约 230MB）。
 
 自签名说明：`build.sh` 顶部的 `KS_PASS` / `KS_ALIAS` 与 `build/happynav.keystore`
 是**示例口令、别名与调试用 keystore，不是真实凭据，也不随仓库发布**（`build/`
@@ -143,7 +145,7 @@ bash build.sh
 keystore**；这里的产物只适合自己装机，不要拿去上架。
 
 ```bash
-adb install -r build/happy-nav-local-1.5.apk
+adb install -r build/happy-nav-local-1.7.apk
 adb shell am start -n com.happynav.local/.MainActivity
 adb logcat -s NodeSpike NodeJS      # 看 Node 启动日志
 ```
@@ -169,11 +171,51 @@ adb logcat -s NodeSpike NodeJS      # 看 Node 启动日志
 `data/`（聊天、房间存档、上传）与 `workspace/` 下的人设 / 记忆 / 心情 / 表情库
 原样保留，升级安装不会清空用户数据。首次安装仍会写入示例 `AGENTS.md` / `MEMORY.md`。
 
+## 签名：必须始终沿用同一张证书
+
+- 自用发版密钥：`build/spike.keystore`（alias `spike`），**不进仓库、不要重新生成**。
+- 证书 SHA-256：`7fd17b8b480012e54407b1d689ae57fef330e24787e2b6b5211b4129e5d561ff`
+  （1.4 / 1.5 / 1.6 / 1.7 已核对一致）。
+- `build.sh` 现在有两道闸：keystore 缺失直接中止（不再自动生成）；签名后校验
+  证书 SHA-256，与上面不一致也中止。这样换签名会当场失败，不会悄悄发出去。
+- 换签名的唯一后果：老用户必须卸载重装，而本地聊天 / 记忆都在应用私有目录，
+  卸载即清空。所以请把 `spike.keystore` 和密码离线备份两份；构建机迁移时先恢复再构建。
+
+## AI 能力边界（现状）
+
+- **只出文字**：当前所有场景（与鱼、海龟汤主持、心有灵犀、连麦等）都是纯文本
+  请求 / 回复；没有图像生成，也不会把图片发给多模态模型。
+- **没有工具循环**：一条用户消息 = 一次模型调用，不会自动多轮调用工具、
+  不会联网检索、不会自己执行动作。
+- **可改到的程度**：
+  - 画图：在 Node 侧加一个 `images/generations` 调用并把图片落盘 / 内联，
+    前端加展示即可；取决于你用的模型服务是否支持，改动量中等。
+  - 工具循环：`ai-hook.js` 里按 OpenAI tools 协议加最多 N 轮循环 + 白名单工具，
+    改动量中等，但要不卡顿需限制轮数和超时。
+  - 联网检索：优先接搜索 API（需要额外 key）；直接抓网页在手机上还涉及网络权限、
+    正文提取和来源可信度，建议只在明确场景开。
+  - 这三项都需要额外 API / key，且会增加耗电与费用；当前 1.7 不包含。
+
+## 消息通知（1.7）
+
+- 触发：小鱼 / AI 在聊天室（`/chat`）或与鱼（`/yu`）发出新消息时在通知栏提醒；
+  自己在页面发的消息不提醒。
+- 点击：聊天室通知带 `?room=房间号`，进 App 后自动进对应房间；与鱼通知回到 `/yu`。
+- 前台不打扰：Activity `onResume/onPause` 维护前台标记，前台时轮询只推进游标、不弹通知。
+- 后台 / 进程回收：`LocalServerService` 常驻 + `START_STICKY`；进程重建后重新拉起 Node，
+  轮询线程按 SharedPreferences 里的游标继续拉取，消息本身已落在文件里，不会漏。
+- 实现选择：Node 只把事件追加到 `data/notifications.jsonl`（`data/` 受升级保护），
+  Android 前台服务每 4 秒回环请求 `/api/notifications?since=...` 再发系统通知。
+  没走 JNI / 原生 addon：libnode 是预编译的 nodejs-mobile，三个 ABI 各编一个 addon
+  且要在 Node 线程里 Attach Java，失败面大；本地回环轮询开销可以忽略，进程重建后也能自动恢复。
+- 通知权限：Android 13+ 首次启动请求 `POST_NOTIFICATIONS`；拒绝后通知不展示，但服务与消息不受影响。
+- 渠道：「消息提醒」高优先级（可横幅 / 声音 / 震动）；常驻服务仍是低优先级「本地服务」。
+
 ## 已知限制
 
-- 不能画图：AI 只出文字，没有图像生成。
-- 没有工具循环：一条消息就是一次模型调用，不会自己反复调工具 / 联网检索。
 - 记忆是本地文件：四层记忆落在 `workspace/memory/data/*.json`，
   重装 / 清数据就没了，也不会同步到其它设备。
-- 只有 arm64-v8a：老 32 位机装不上。
+- 32 位 x86 模拟器仍不支持（本地只有 arm64-v8a / armeabi-v7a / x86_64 的 libnode）。
+- 消息通知只覆盖小鱼 / AI 发来的消息（本机版没有远端真人）；轮询间隔 4 秒，
+  不是毫秒级实时；国产 ROM 需允许自启动 / 后台，通知权限被拒时不会提醒。
 - 没有登录系统：本机版打开即用，账号名只是本机显示名；不走服务器版的注册 / 登录 / 权限那一套。

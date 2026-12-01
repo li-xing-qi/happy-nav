@@ -338,6 +338,8 @@ $('randBtn').addEventListener('click', () => {
   $('roomIn').focus();
 });
 $('enterBtn').addEventListener('click', enterRoom);
+/* 从系统通知点进来时带 ?room=XXX：房间号已填好，直接进房 */
+if (qs.get('room')) setTimeout(enterRoom, 0);
 
 function joinMsg(t, ok) {
   const el = $('joinMsg');

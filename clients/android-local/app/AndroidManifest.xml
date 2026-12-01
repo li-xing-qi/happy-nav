@@ -10,6 +10,13 @@
     <!-- 语音消息 / 麦克风：WebView 的 getUserMedia 需要 RECORD_AUDIO + 运行时授权 -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <!-- 常驻前台服务：退到后台 / 被系统回收后仍保持本机 Node 运行 -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <!-- Android 13+ 展示前台服务通知需要运行时授权 -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- 消息通知渠道开启震动需要 VIBRATE；缺了只会静默不震，不影响通知展示 -->
+    <uses-permission android:name="android.permission.VIBRATE" />
 
     <application
         android:label="与鱼·本地"
@@ -27,5 +34,14 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <service
+            android:name=".LocalServerService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="local_node_server" />
+        </service>
     </application>
 </manifest>

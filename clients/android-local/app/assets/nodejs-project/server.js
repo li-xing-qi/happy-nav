@@ -130,6 +130,47 @@ function localAdminName() {
 const UPLOADS = path.join(DATA, 'uploads');
 const CHATDIR = path.join(DATA, 'chat');
 const GODIR = path.join(DATA, 'gomoku');
+
+/* ============================================================
+   消息通知（App 本地版）
+   ------------------------------------------------------------
+   Node 侧只负责把「小鱼主动发来的消息」追加到 data/notifications.jsonl，
+   Android 前台服务轮询 /api/notifications?since=... 后发系统通知。
+   放文件而不是只放内存：进程被回收重建后仍能补发最近消息。
+   用户数据规则里 data/ 整目录受保护，这个文件不会在升级时被覆盖。
+   ============================================================ */
+const NOTIFY_FILE = path.join(DATA, 'notifications.jsonl');
+let notifySeq = 0;
+function notifyPush(title, body, link, kind) {
+  try {
+    const ts = Date.now();
+    const evt = {
+      id: ts.toString(36) + '-' + (++notifySeq),
+      ts,
+      title: String(title || '小鱼').slice(0, 40),
+      body: String(body || '').replace(/\s+/g, ' ').trim().slice(0, 160) || '发来一条新消息',
+      path: String(link || '/'),
+      kind: String(kind || 'yu'),
+    };
+    fs.appendFileSync(NOTIFY_FILE, JSON.stringify(evt) + '\n');
+    /* 只留最近 500 条，避免长期使用后文件无限增长 */
+    try {
+      if (fs.statSync(NOTIFY_FILE).size > 512 * 1024) {
+        const lines = fs.readFileSync(NOTIFY_FILE, 'utf8').trim().split('\n').slice(-500);
+        fs.writeFileSync(NOTIFY_FILE, lines.join('\n') + '\n');
+      }
+    } catch (e) {}
+  } catch (e) { console.error('[notify]', e.message); }
+}
+/* 只有小鱼/AI 发出的消息需要通知；用户自己在页面发的消息不通知（前台本来就能看见） */
+function notifyFish(kind, code, text, isPic) {
+  const c = String(code || '');
+  const link = kind === 'chat'
+    ? '/chat?room=' + encodeURIComponent(c)
+    : '/yu';
+  notifyPush('小鱼', isPic ? '[图片]' : String(text || ''), link, kind);
+}
+
 const MAX_UPLOAD = Math.max(1, Number(process.env.MAX_UPLOAD_MB || 10)) * 1024 * 1024;
 
 for (const d of [DATA, UPLOADS, CHATDIR, GODIR]) {
@@ -2055,6 +2096,30 @@ const server = http.createServer(safe(async (req, res) => {
   }
 
   /* ==========================================================
+     消息通知轮询接口：Android 前台服务每几秒拉一次。
+     只返回 since 之后的事件，按时间升序；最多 30 条。
+     本机回环访问，不需要鉴权。
+     ========================================================== */
+  if (p === '/api/notifications') {
+    const since = Number(u.searchParams.get('since') || 0) || 0;
+    let items = [];
+    try {
+      if (fs.existsSync(NOTIFY_FILE)) {
+        const lines = fs.readFileSync(NOTIFY_FILE, 'utf8').split('\n');
+        for (const ln of lines) {
+          if (!ln.trim()) continue;
+          try {
+            const o = JSON.parse(ln);
+            if (o && Number(o.ts) > since) items.push(o);
+          } catch (e) {}
+        }
+      }
+    } catch (e) {}
+    items.sort((a, b) => a.ts - b.ts);
+    return json(res, { ok: true, now: Date.now(), items: items.slice(-30) });
+  }
+
+  /* ==========================================================
      [EXTERNAL-DEP · PATCH 6/8] 外部系统依赖，勿删改
      表情库静态资源 /sticker/<文件名>，QQ 与网页共用 memes 目录。
      安全：禁 .. 穿越、禁子目录；目录不存在时返回 404，不影响其它页面。
@@ -2210,21 +2275,31 @@ AI_HOOK.install({
   },
   sendRoom: (code, text) => {
     const room = loadChat(normCode(code));
-    return pushMsg(room, { type: 'text', text: String(text).slice(0, 1000), name: '小鱼', seat: -1, pid: 'ai-fish' });
+    const m = pushMsg(room, { type: 'text', text: String(text).slice(0, 1000), name: '小鱼', seat: -1, pid: 'ai-fish' });
+    notifyFish('chat', code, text, false);
+    return m;
   },
-  sendYu: (code, text) => YU.yuBotSend(code, String(text).slice(0, 2000)),
+  sendYu: (code, text) => {
+    const m = YU.yuBotSend(code, String(text).slice(0, 2000));
+    if (m) notifyFish('yu', code, text, false);
+    return m;
+  },
   /* AI 工具发图：room 通道直接 pushMsg；yu 通道走 yu.js 的附加导出，
    * 没有导出时返回 null，ai-hook 会自己降级成「文字 + 链接」，不会崩。 */
   sendRoomPic: (code, url, type) => {
     try {
       const room = loadChat(normCode(code));
       const t = type === 'sticker' ? 'sticker' : 'img';
-      return pushMsg(room, { type: t, url: String(url), name: '小鱼', seat: -1, pid: 'ai-fish', sticker: t === 'sticker' });
+      const m = pushMsg(room, { type: t, url: String(url), name: '小鱼', seat: -1, pid: 'ai-fish', sticker: t === 'sticker' });
+      notifyFish('chat', code, '', true);
+      return m;
     } catch (e) { console.error('[ai hook pic]', e.message); return null; }
   },
   sendYuPic: (code, url, type) => {
     if (typeof YU.yuBotSendPic !== 'function') return null;
-    return YU.yuBotSendPic(code, String(url), type);
+    const m = YU.yuBotSendPic(code, String(url), type);
+    if (m) notifyFish('yu', code, '', true);
+    return m;
   },
 });
 

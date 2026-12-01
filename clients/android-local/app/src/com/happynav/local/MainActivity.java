@@ -4,6 +4,7 @@ import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.DialogInterface;
+import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
@@ -30,18 +31,30 @@ import java.net.Socket;
 public class MainActivity extends Activity {
 
     private static final String TAG = "NodeSpike";
-    private static final int PORT = 3000;
-    private static final String ASSET_DIR = "nodejs-project";
-    private static final String ASSET_VERSION = "1.5.0";
-    /* 首次启动填的管理员名字，放在 getFilesDir() 根下：
+    private static final int PORT = NodeRunner.PORT;
+    /* 首次启动填的账号名，放在 getFilesDir() 根下：
      * 不属于 assets/nodejs-project，升级覆盖代码时永远不会被删。 */
     private static final String ADMIN_FILE = "local-admin.txt";
 
-    private native void startNode(String scriptPath);
+    private static final int REQ_MIC = 1001;
+    private static final int REQ_NOTIFY = 1002;
+
+    /* 通知点击时带的站内路径，例如 /chat?room=AB12 或 /yu */
+    public static final String EXTRA_PATH = "path";
+    private static volatile boolean foreground = false;
+    /* WebView 是否已经加载过首页；用于后台点通知时判断直接跳转还是先记下来 */
+    private boolean pageLoaded = false;
+    private String pendingPath = null;
+
+    public static boolean isForeground() {
+        return foreground;
+    }
+
+    /* Node 原生入口由 NodeRunner 调用；static 让前台服务重建进程时也能复用 */
+    public static native void startNode(String scriptPath);
 
     private TextView statusView;
     private WebView webView;
-    private static final int REQ_MIC = 1001;
     /* WebView 请求麦克风时如果系统还没授权，先把这个请求挂起，等用户点完权限弹窗再放行 */
     private PermissionRequest pendingAudioRequest;
 
@@ -96,19 +109,9 @@ public class MainActivity extends Activity {
 
         setContentView(root);
 
-        // 顺序不能反：nodejni 依赖 libnode.so 里的 node::Start 符号
-        try {
-            System.loadLibrary("node");
-            Log.i(TAG, "libnode.so loaded");
-            System.loadLibrary("nodejni");
-            Log.i(TAG, "libnodejni.so loaded");
-        } catch (Throwable t) {
-            Log.e(TAG, "loadLibrary failed", t);
-            setStatus("加载 native 库失败（ABI 需 arm64-v8a）: " + t);
-            return;
-        }
+        pendingPath = sanitizePath(getIntent() == null ? null : getIntent().getStringExtra(EXTRA_PATH));
 
-        final File projectDir = new File(getFilesDir(), ASSET_DIR);
+        final File projectDir = new File(getFilesDir(), "nodejs-project");
         String admin = readAdminName();
         if (admin.isEmpty()) {
             setStatus("第一次使用，请先起个名字");
@@ -159,32 +162,26 @@ public class MainActivity extends Activity {
                 .show();
     }
 
-    /* ---------------- 启动本机 Node ---------------- */
+    /* ---------------- 启动本机 Node + 前台服务 ---------------- */
 
     private void startServer(final File projectDir) {
-        try {
-            copyAssets(ASSET_DIR, projectDir);
-        } catch (IOException e) {
-            Log.e(TAG, "copy assets failed", e);
-            setStatus("拷贝 assets 失败: " + e.getMessage());
-            return;
+        /* Android 13+ 前台服务通知需要运行时授权；拒绝也不影响服务本身，只是通知不展示。
+           放在账号名弹窗之后请求，避免两个弹窗叠在一起。 */
+        if (Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIFY);
         }
 
-        final String script = new File(projectDir, "main.js").getAbsolutePath();
-        setStatus("Node 启动中…  (" + script + ")");
-
-        Thread nodeThread = new Thread(new Runnable() {
-            @Override
-            public void run() {
-                try {
-                    startNode(script);
-                } catch (Throwable t) {
-                    Log.e(TAG, "startNode crashed", t);
-                    postStatus("Node 崩溃: " + t);
-                }
-            }
-        }, "node-main");
-        nodeThread.start();
+        setStatus("Node 启动中…");
+        try {
+            NodeRunner.ensureStarted(this);
+        } catch (Throwable t) {
+            Log.e(TAG, "start node failed", t);
+            setStatus("启动失败（ABI 需 arm64-v8a / armeabi-v7a / x86_64）: " + t.getMessage());
+            return;
+        }
+        /* 让进程在后台继续存活；通知渠道失败也不影响 Node */
+        LocalServerService.start(this);
 
         Thread probeThread = new Thread(new Runnable() {
             @Override
@@ -195,7 +192,10 @@ public class MainActivity extends Activity {
                             @Override
                             public void run() {
                                 setStatus("已连接 127.0.0.1:" + PORT);
-                                webView.loadUrl("http://127.0.0.1:" + PORT + "/");
+                                String p = pendingPath;
+                                pendingPath = null;
+                                webView.loadUrl("http://127.0.0.1:" + PORT + (p == null ? "/" : p));
+                                pageLoaded = true;
                             }
                         });
                         return;
@@ -241,83 +241,6 @@ public class MainActivity extends Activity {
         });
     }
 
-    /* ---------------- assets 解压：只覆盖代码，保留用户数据 ---------------- */
-
-    /** 递归拷贝 assets；版本一致则跳过。
-     *  升级（已有 .version 且版本不同）时不再整目录删除，只覆盖代码文件，
-     *  data/ 与 workspace/ 里的真实数据（聊天、房间、记忆、表情、人设）原样保留。 */
-    private void copyAssets(String assetPath, File destDir) throws IOException {
-        File marker = new File(destDir, ".version");
-        if (marker.isFile() && ASSET_VERSION.equals(readAll(marker))) {
-            Log.i(TAG, "assets up-to-date, skip copy");
-            return;
-        }
-        boolean fresh = !marker.isFile();
-        copyDir(assetPath, destDir, "", fresh);
-        writeAll(marker, ASSET_VERSION);
-    }
-
-    private void copyDir(String assetPath, File destDir, String rel, boolean fresh) throws IOException {
-        String[] children = getAssets().list(assetPath);
-        if (children == null || children.length == 0) {
-            // 单个文件
-            if (destDir.isDirectory()) {
-                destDir = new File(destDir, new File(assetPath).getName());
-            }
-            if (!fresh && isUserDataPath(rel)) {
-                Log.i(TAG, "keep user data: " + rel);
-                return;
-            }
-            copyFile(assetPath, destDir);
-            return;
-        }
-        if (!destDir.exists() && !destDir.mkdirs()) {
-            throw new IOException("mkdirs failed: " + destDir);
-        }
-        for (String child : children) {
-            String childRel = rel.isEmpty() ? child : rel + "/" + child;
-            copyDir(assetPath + "/" + child, new File(destDir, child), childRel, fresh);
-        }
-    }
-
-    /** 升级时绝不覆盖的文件（相对 nodejs-project 的路径）。
-     *  data/ 是聊天记录、房间存档、上传；workspace/ 下是人设、记忆、心情、表情库。 */
-    private boolean isUserDataPath(String rel) {
-        if (rel == null || rel.isEmpty()) return false;
-        if (rel.equals("data") || rel.startsWith("data/")) return true;
-        /* config.json 里是用户填的 AI key / TTS 配置，升级时绝不能覆盖 */
-        if (rel.equals("config.json")) return true;
-        if (rel.equals("workspace/AGENTS.md") || rel.equals("workspace/MEMORY.md")
-                || rel.equals("workspace/chatlog.jsonl") || rel.equals("workspace/shared-state.json")
-                || rel.equals("workspace/config.json")) return true;
-        return rel.startsWith("workspace/data/")
-                || rel.startsWith("workspace/memory/data/")
-                || rel.startsWith("workspace/memes/")
-                || rel.startsWith("workspace/pics/");
-    }
-
-    private void copyFile(String assetPath, File dest) throws IOException {
-        File parent = dest.getParentFile();
-        if (parent != null && !parent.exists() && !parent.mkdirs()) {
-            throw new IOException("mkdirs failed: " + parent);
-        }
-        InputStream in = getAssets().open(assetPath);
-        OutputStream out = new FileOutputStream(dest);
-        try {
-            byte[] buf = new byte[8192];
-            int n;
-            while ((n = in.read(buf)) > 0) {
-                out.write(buf, 0, n);
-            }
-        } finally {
-            try {
-                in.close();
-            } catch (IOException ignored) {
-            }
-            out.close();
-        }
-    }
-
     private String readAll(File f) {
         try {
             InputStream in = new java.io.FileInputStream(f);
@@ -354,6 +277,40 @@ public class MainActivity extends Activity {
             Log.e(TAG, "grant audio permission failed", t);
         }
         pendingAudioRequest = null;
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        String p = sanitizePath(intent == null ? null : intent.getStringExtra(EXTRA_PATH));
+        if (p == null) return;
+        if (pageLoaded && webView != null) {
+            webView.loadUrl("http://127.0.0.1:" + PORT + p);
+        } else {
+            pendingPath = p;
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        foreground = true;
+    }
+
+    @Override
+    protected void onPause() {
+        foreground = false;
+        super.onPause();
+    }
+
+    /* 只接受站内绝对路径，防止外部 Intent 塞进奇怪地址 */
+    private static String sanitizePath(String p) {
+        if (p == null) return null;
+        p = p.trim();
+        if (!p.startsWith("/") || p.startsWith("//") || p.length() > 200) return null;
+        if (p.indexOf('\\') >= 0 || p.indexOf('\n') >= 0 || p.indexOf('\r') >= 0) return null;
+        return p;
     }
 
     @Override
