@@ -1,0 +1,1015 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0,viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<title>猜词 · 和鱼的开心导航 v5.001</title>
+<script src="/landscape.js"></script>
+<style>
+  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
+  :root{
+    --ink:#1a1a1a; --ink-2:#5b5b5b; --ink-3:#9b9b9b;
+    --line:#e8e5df; --line-2:#d9d5cd;
+    --paper:#ffffff; --paper-2:#f8f6f2; --paper-3:#efede8;
+    --accent:#3a5f9e; --accent-soft:#eaf0fa; --grad:linear-gradient(135deg,#f2f7ff 0%,#ffffff 72%);
+    --seal:#2f4f86; --green:#2f7a4e; --red:#b23a2f; --blue:#3f6f9e;
+  }
+  html,body{height:100%;}
+  html{-webkit-text-size-adjust:100%;}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif;
+    background:var(--paper); color:var(--ink); -webkit-font-smoothing:antialiased; overflow:hidden;
+  }
+  .hidden{display:none !important;}
+  button{font-family:inherit;cursor:pointer;}
+  .serif{font-family:"Songti SC","Noto Serif SC","Source Han Serif SC",Georgia,serif;}
+  .seal{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:8px;
+    background:var(--seal);color:#fff;font-size:16px;font-weight:700;font-family:"Songti SC",serif;flex:0 0 auto;}
+
+  /* ================= 进门 ================= */
+  #join{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:24px;
+    background:var(--grad);overflow-y:auto;}
+  .jcard{width:min(440px,100%);padding-bottom:26px;}
+  .jbrand{display:flex;align-items:center;gap:10px;font-size:20px;font-weight:700;letter-spacing:.12em;}
+  .jlead{margin:13px 0 18px;font-size:13px;line-height:1.9;color:var(--ink-2);}
+  .acct{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--ink-2);
+    background:var(--accent-soft);border:1px solid #d8e3f5;border-radius:10px;padding:9px 12px;margin-bottom:18px;}
+  .acct b{color:var(--seal);font-weight:700;}
+  .acct small{margin-left:auto;font-size:10.5px;color:var(--ink-3);}
+  .field{margin-bottom:14px;}
+  .field label{display:block;font-size:11px;letter-spacing:.16em;color:var(--ink-3);margin-bottom:7px;}
+  .jinput{width:100%;padding:13px 14px;border:1px solid var(--line-2);border-radius:11px;background:#fff;
+    font-size:15px;color:var(--ink);outline:none;transition:border-color .15s;}
+  .jinput:focus{border-color:var(--ink);}
+  #roomIn{letter-spacing:.2em;font-weight:700;text-transform:uppercase;}
+  .jbtn{margin-top:8px;width:100%;padding:14px;border:none;border-radius:12px;background:var(--ink);
+    color:#fff;font-size:15px;font-weight:600;letter-spacing:.06em;transition:opacity .15s,transform .1s;}
+  .jbtn:hover{opacity:.9;}
+  .jbtn:active{transform:scale(.99);}
+  .jbtn:disabled{opacity:.45;cursor:default;}
+  .jrow{margin-top:13px;display:flex;justify-content:space-between;align-items:center;gap:10px;}
+  .jlink{background:none;border:none;padding:0;font-size:12.5px;color:var(--ink-2);text-decoration:none;letter-spacing:.03em;}
+  .jlink:hover{color:var(--ink);}
+  .jmsg{margin-top:12px;font-size:12.5px;line-height:1.7;color:var(--red);min-height:18px;}
+  .jmsg.ok{color:var(--green);}
+  .rules{margin-top:22px;border-top:1px solid var(--line);padding-top:16px;}
+  .rules-h,.rbox-h{font-size:11px;letter-spacing:.16em;color:var(--ink-3);margin-bottom:8px;}
+  .rules ol{margin-left:18px;display:flex;flex-direction:column;gap:6px;font-size:12px;line-height:1.75;color:var(--ink-2);}
+  .rules li::marker{color:var(--accent);font-weight:700;}
+  .rbox{margin-top:20px;border-top:1px solid var(--line);padding-top:16px;}
+  .rrow{width:100%;display:flex;align-items:center;gap:10px;padding:10px 2px;border:none;border-bottom:1px dashed var(--line);
+    background:none;text-align:left;color:var(--ink);}
+  .rrow:last-child{border-bottom:none;}
+  .rrow:hover{background:var(--paper-2);}
+  .rcode{font-weight:700;font-size:13px;letter-spacing:.12em;font-variant-numeric:tabular-nums;}
+  .rwho{font-size:12px;color:var(--ink-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .rn{margin-left:auto;flex:0 0 auto;font-size:11px;color:var(--ink-3);}
+  .rempty{font-size:12px;color:var(--ink-3);padding:6px 2px;}
+
+  /* ================= 房间 ================= */
+  #room{position:fixed;inset:0;display:flex;flex-direction:column;background:var(--paper);}
+  header{flex:0 0 auto;display:flex;align-items:center;gap:10px;
+    padding-top:calc(env(safe-area-inset-top) + 10px);padding-bottom:10px;padding-left:14px;padding-right:14px;
+    border-bottom:1px solid var(--line);background:rgba(255,255,255,.94);}
+  .back{width:32px;height:32px;flex:0 0 auto;display:flex;align-items:center;justify-content:center;
+    border-radius:9px;border:1px solid var(--line);background:#fff;color:var(--ink);text-decoration:none;font-size:15px;}
+  .back:hover{background:var(--paper-2);}
+  .rmeta{flex:1 1 auto;min-width:0;}
+  .rname{font-size:14px;font-weight:700;letter-spacing:.04em;display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+  .rname b{font-variant-numeric:tabular-nums;letter-spacing:.16em;}
+  .pill{font-size:10.5px;font-weight:600;padding:2px 8px;border-radius:99px;letter-spacing:.02em;}
+  .pill.turn{background:var(--accent-soft);color:var(--seal);}
+  .pill.idle{background:var(--paper-3);color:var(--ink-2);}
+  .rsub{font-size:11px;color:var(--ink-3);margin-top:3px;display:flex;align-items:center;gap:5px;white-space:nowrap;
+    overflow:hidden;text-overflow:ellipsis;}
+  .dot{width:6px;height:6px;border-radius:50%;background:#cfcfcf;flex:0 0 auto;}
+  .dot.on{background:#3ec06a;box-shadow:0 0 0 3px rgba(62,192,106,.16);}
+  .sep{opacity:.55;}
+  .hbtn{flex:0 0 auto;height:32px;padding:0 12px;border-radius:9px;border:1px solid var(--line);background:#fff;
+    font-size:12px;color:var(--ink-2);transition:background .14s,color .14s;}
+  .hbtn:hover{background:var(--paper-2);color:var(--ink);}
+
+  .stage{flex:1 1 auto;overflow-y:auto;width:100%;max-width:920px;margin:0 auto;
+    padding:16px 14px 22px;min-height:0;}
+  .stage .col{display:flex;flex-direction:column;gap:14px;min-width:0;}
+  .stage .col.side{margin-top:14px;}
+  @media (min-width:900px){
+    .stage{display:grid;grid-template-columns:minmax(0,1.28fr) minmax(300px,.72fr);gap:14px;align-items:start;}
+    .stage .col.side{margin-top:0;}
+  }
+
+  /* 状态卡 */
+  .status{border:1px solid var(--line);border-radius:16px;background:#fff;padding:20px;
+    box-shadow:0 12px 32px rgba(20,20,20,.05);}
+  .kicker{font-size:10.5px;letter-spacing:.18em;color:var(--ink-3);}
+  .stitle{font-size:19px;line-height:1.5;margin-top:6px;letter-spacing:.02em;font-weight:700;}
+  .sdesc{font-size:13px;line-height:1.8;color:var(--ink-2);margin-top:8px;}
+  .wordline{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:baseline;margin-top:15px;padding-top:14px;
+    border-top:1px dashed var(--line);font-size:12px;color:var(--ink-3);}
+  .wordline b{font-size:15px;color:var(--ink);font-weight:700;letter-spacing:.03em;word-break:break-word;}
+  .wordline b.muted{color:var(--ink-3);font-weight:500;}
+  .wordline b.mine{color:var(--seal);}
+
+  /* 面板 */
+  .panel{border:1px solid var(--line);border-radius:14px;background:#fff;padding:16px;}
+  .ph{display:flex;align-items:center;justify-content:space-between;gap:10px;
+    font-size:11px;letter-spacing:.16em;color:var(--ink-3);}
+  .ph span{letter-spacing:0;font-size:11px;color:var(--ink-3);}
+  .empty{font-size:12.5px;line-height:1.8;color:var(--ink-3);padding:10px 0 2px;}
+  .tip{font-size:11.5px;line-height:1.7;color:var(--ink-3);margin-top:8px;}
+
+  .players{display:flex;flex-direction:column;gap:6px;margin:12px 0 4px;}
+  .pl{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--ink);}
+  .pl .tag{font-size:10px;font-weight:600;color:var(--ink-3);background:var(--paper-3);
+    padding:1px 7px;border-radius:99px;}
+  .pl .st{margin-left:auto;font-size:11px;color:var(--ink-3);}
+  .pl .st.ok{color:var(--green);}
+
+  .brow{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;}
+  .btn{padding:9px 16px;border:1px solid var(--line-2);border-radius:10px;background:#fff;
+    font-size:13px;font-weight:600;color:var(--ink);transition:background .14s,border-color .14s;}
+  .btn:hover{background:var(--paper-2);}
+  .btn:disabled{opacity:.42;cursor:default;}
+  .btn.primary{background:var(--ink);border-color:var(--ink);color:#fff;}
+  .btn.primary:hover{opacity:.9;}
+  .btn.safe{color:var(--green);}
+  .btn.safe:hover{background:#eaf6ee;border-color:#bfe3cb;}
+  .btn.warn{color:var(--red);}
+  .btn.warn:hover{background:#fbeceb;border-color:#ecc8c4;}
+  .btn.soft{background:var(--accent-soft);border-color:#d8e3f5;color:var(--seal);}
+  .btn.soft:hover{background:#e0eafa;}
+
+  .wordbox{display:flex;gap:8px;margin-top:12px;}
+  .wordbox input{flex:1 1 auto;min-width:0;padding:12px 14px;border:1px solid var(--line-2);border-radius:11px;
+    font-size:15px;outline:none;color:var(--ink);background:#fff;}
+  .wordbox input:focus{border-color:var(--ink);}
+  .wordbox input:disabled{background:var(--paper-2);}
+  .submitted{margin-top:12px;font-size:13px;line-height:1.8;color:var(--ink-2);}
+  .submitted b{font-size:16px;color:var(--seal);word-break:break-word;}
+
+  .notice{display:flex;align-items:flex-start;gap:12px;border:1px solid #d8e3f5;background:#f7faff;
+    border-radius:12px;padding:12px 14px;}
+  .notice .n-text{flex:1 1 auto;min-width:0;font-size:12.5px;line-height:1.7;color:var(--ink-2);}
+  .notice .n-text b{color:var(--seal);}
+
+  /* 待处理 */
+  .pending{border:1px solid #d8e3f5;border-radius:14px;background:#fbfdff;padding:16px;}
+  .pending .ptop{display:flex;align-items:center;gap:8px;}
+  .kb{font-size:10px;font-weight:700;letter-spacing:.06em;padding:2px 8px;border-radius:99px;
+    background:var(--accent-soft);color:var(--seal);flex:0 0 auto;}
+  .kb.guess{background:#fdf1df;color:#8a5a12;}
+  .pwho{font-size:12px;font-weight:600;color:var(--ink-2);}
+  .ptime{margin-left:auto;font-size:10.5px;color:var(--ink-3);font-variant-numeric:tabular-nums;}
+  .ptext{font-size:15px;line-height:1.75;margin:9px 0 12px;color:var(--ink);word-break:break-word;}
+  .ansbox{display:flex;gap:8px;}
+  .ansbox input{flex:1 1 auto;min-width:0;padding:11px 13px;border:1px solid var(--line-2);border-radius:10px;
+    font-size:15px;outline:none;color:var(--ink);background:#fff;}
+  .ansbox input:focus{border-color:var(--ink);}
+  .ansbox button{flex:0 0 auto;padding:0 18px;border:none;border-radius:10px;background:var(--ink);color:#fff;
+    font-size:13.5px;font-weight:600;}
+  .ansbox button:hover{opacity:.9;}
+  .judgebox{display:flex;flex-wrap:wrap;gap:8px;align-items:center;}
+  .judgebox input{flex:1 1 160px;min-width:0;padding:9px 12px;border:1px solid var(--line-2);border-radius:9px;
+    font-size:13px;outline:none;color:var(--ink);}
+  .waiting{font-size:12.5px;color:var(--ink-3);line-height:1.7;}
+
+  /* 记录 */
+  .item{padding:12px 0;border-bottom:1px dashed var(--line);}
+  .item:last-child{border-bottom:none;padding-bottom:2px;}
+  .ihead{display:flex;align-items:center;gap:8px;}
+  .iwho{font-size:11.5px;font-weight:700;color:var(--ink-2);}
+  .itext{font-size:14.5px;line-height:1.7;margin:5px 0 8px;color:var(--ink);word-break:break-word;}
+  .answerline{font-size:13px;line-height:1.7;color:var(--ink-2);background:var(--paper-2);
+    border-left:3px solid var(--line-2);border-radius:0 8px 8px 0;padding:8px 11px;word-break:break-word;}
+  .answerline b{color:var(--ink);font-weight:600;}
+  .verdict{display:inline-flex;align-items:center;padding:3px 10px;border-radius:99px;
+    font-size:12px;font-weight:600;}
+  .verdict.correct{background:#eaf6ee;color:var(--green);}
+  .verdict.wrong{background:#fbeceb;color:var(--red);}
+  .note{font-size:11.5px;color:var(--ink-3);margin-left:8px;}
+
+  .result h2{font-family:"Songti SC","Noto Serif SC",Georgia,serif;font-size:23px;line-height:1.4;margin-top:8px;}
+  .result .rdesc{font-size:13px;line-height:1.8;color:var(--ink-2);margin-top:8px;}
+  .result .words{display:flex;flex-direction:column;gap:8px;margin-top:16px;padding:14px;
+    border:1px solid var(--line);border-radius:12px;background:var(--paper-2);font-size:12.5px;color:var(--ink-2);}
+  .result .words div{display:flex;gap:10px;align-items:baseline;}
+  .result .words b{font-size:15px;color:var(--ink);word-break:break-word;}
+  .result .words b.mine{color:var(--seal);}
+
+  /* 聊天 */
+  .chatlog{display:flex;flex-direction:column;gap:8px;max-height:340px;overflow-y:auto;padding:10px 2px 2px;min-height:60px;}
+  .msg{font-size:13px;line-height:1.55;max-width:92%;padding:7px 11px;border-radius:12px;word-break:break-word;}
+  .msg.them{background:var(--paper-3);color:var(--ink);align-self:flex-start;border-bottom-left-radius:4px;}
+  .msg.me{background:var(--ink);color:#fff;align-self:flex-end;border-bottom-right-radius:4px;}
+  .msg .who{display:block;font-size:10px;font-weight:600;opacity:.65;margin-bottom:2px;}
+  .msg .mt{font-size:9.5px;opacity:.5;margin-left:6px;font-variant-numeric:tabular-nums;}
+
+  .logbox{border:1px solid var(--line);border-radius:12px;background:var(--paper-2);padding:10px 14px;}
+  .logbox summary{font-size:11.5px;color:var(--ink-2);cursor:pointer;letter-spacing:.04em;}
+  .loglist{margin-top:8px;max-height:160px;overflow-y:auto;display:flex;flex-direction:column;gap:4px;
+    font-size:11.5px;line-height:1.6;color:var(--ink-3);}
+
+  /* 输入区 */
+  .composer{flex:0 0 auto;border-top:1px solid var(--line);background:rgba(255,255,255,.97);
+    backdrop-filter:blur(8px);padding:10px 14px calc(env(safe-area-inset-bottom) + 10px);}
+  .composer-in{width:100%;max-width:920px;margin:0 auto;}
+  .modes{display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap;}
+  .modes button{padding:7px 14px;border:1px solid var(--line);border-radius:99px;background:#fff;
+    font-size:12.5px;color:var(--ink-2);transition:background .14s,color .14s,border-color .14s;}
+  .modes button.on{background:var(--ink);border-color:var(--ink);color:#fff;}
+  .modes button:disabled{opacity:.42;cursor:default;}
+  .modes button.answermode{background:var(--accent);border-color:var(--accent);color:#fff;}
+  .cline{display:flex;gap:8px;}
+  .cline input{flex:1 1 auto;min-width:0;padding:12px 14px;border:1px solid var(--line-2);border-radius:12px;
+    font-size:14.5px;outline:none;color:var(--ink);background:#fff;}
+  .cline input:focus{border-color:var(--ink);}
+  .cline input:disabled{background:var(--paper-2);}
+  .cline button{flex:0 0 auto;padding:0 20px;border:none;border-radius:12px;background:var(--ink);color:#fff;
+    font-size:14px;font-weight:600;transition:opacity .14s;}
+  .cline button:hover{opacity:.9;}
+  .cline button:disabled{opacity:.4;cursor:default;}
+  .chint{font-size:11px;line-height:1.6;color:var(--ink-3);margin-top:6px;min-height:14px;}
+
+  .toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 64px);transform:translateX(-50%);
+    z-index:220;background:rgba(20,20,20,.92);color:#fff;font-size:12.5px;padding:9px 16px;border-radius:99px;
+    max-width:86vw;text-align:center;line-height:1.5;}
+  .modal{position:fixed;inset:0;z-index:200;display:flex;align-items:center;justify-content:center;
+    background:rgba(20,20,20,.42);padding:20px;}
+  .mbox{width:min(340px,100%);background:#fff;border-radius:16px;padding:20px;box-shadow:0 20px 60px rgba(0,0,0,.2);}
+  .mbox h3{font-size:15px;font-weight:700;margin-bottom:8px;}
+  .mbox p{font-size:13px;color:var(--ink-2);line-height:1.75;margin-bottom:16px;}
+  .mrow{display:flex;gap:10px;}
+  .mrow button{flex:1 1 0;padding:11px;border:1px solid var(--line-2);border-radius:10px;background:#fff;
+    font-size:13px;font-weight:600;color:var(--ink);}
+  .mrow button.yes{background:var(--ink);border-color:var(--ink);color:#fff;}
+
+  @media (max-width:600px){
+    #join{align-items:flex-start;}
+    .status{padding:16px;}
+    .stitle{font-size:18px;}
+    .stage{padding:12px 12px calc(24px + env(safe-area-inset-bottom));}
+    .composer{padding-left:12px;padding-right:12px;}
+    .jlink{min-height:40px;display:inline-flex;align-items:center;padding:8px 2px;}
+    .cline input,.wordbox input,.ansbox input{font-size:16px;}
+    .btn{min-height:40px;}
+    .chatlog{max-height:46vh;}
+  }
+</style>
+</head>
+<body>
+
+<section id="join">
+  <div class="jcard">
+    <div class="jbrand"><span class="seal">词</span>猜词</div>
+    <p class="jlead">两个人各写下一个词，轮流提问或猜词，一次只能做一件事。谁先猜中对方的词谁获胜；赢了还能让对方接着猜。</p>
+
+    <div class="acct">以「<b id="acctName">读取账号中…</b>」的身份进入<small>名字跟随账号</small></div>
+
+    <div class="field">
+      <label>房间号</label>
+      <input id="roomIn" class="jinput" maxlength="12" placeholder="例如 GUESS1" autocomplete="off" spellcheck="false">
+    </div>
+
+    <button id="enterBtn" class="jbtn">进房间</button>
+    <div class="jrow">
+      <button id="randBtn" class="jlink" type="button">随机开一间</button>
+      <a class="jlink" href="/">返回首页</a>
+    </div>
+    <div id="joinMsg" class="jmsg"></div>
+
+    <div class="rules">
+      <div class="rules-h">玩法</div>
+      <ol>
+        <li>两人各写一个词，互相看不到，都写好后才开局。</li>
+        <li>按顺序轮流行动：提问，或猜词，一次只能做一件事。</li>
+        <li>对方回答是自由输入，不用只答「是 / 不是」。</li>
+        <li>谁先猜中对方的词谁获胜；获胜后可以让对方接着猜，也可以结束。</li>
+        <li>对方也可以申请结束，或申请接着猜胜者的词（加赛）。</li>
+      </ol>
+    </div>
+
+    <div class="rbox">
+      <div class="rbox-h">正在进行的房间</div>
+      <div id="roomList"><div class="rempty">还没有人开房</div></div>
+    </div>
+  </div>
+</section>
+
+<section id="room" class="hidden">
+  <header>
+    <a class="back" id="backBtn" href="/" aria-label="离开房间">←</a>
+    <div class="rmeta">
+      <div class="rname">房间 <b id="codeTxt">----</b><span id="phasePill" class="pill idle">等人</span></div>
+      <div class="rsub"><span id="oppDot" class="dot"></span><span id="whoTxt">等待对方</span><span class="sep">·</span><span id="roundTxt">第 1 局</span></div>
+    </div>
+    <button class="hbtn" id="copyBtn" type="button">复制房号</button>
+  </header>
+
+  <main id="stage" class="stage"></main>
+
+  <footer class="composer">
+    <div class="composer-in">
+      <div class="modes" id="modes">
+        <button type="button" data-mode="ask">提问</button>
+        <button type="button" data-mode="guess">猜词</button>
+        <button type="button" data-mode="chat" class="on">聊天</button>
+      </div>
+      <div class="cline">
+        <input id="input" maxlength="300" placeholder="随便聊两句" autocomplete="off">
+        <button id="sendBtn" type="button">发送</button>
+      </div>
+      <div class="chint" id="chint"></div>
+    </div>
+  </footer>
+
+  <div id="toast" class="toast hidden"></div>
+  <div id="modal" class="modal hidden">
+    <div class="mbox">
+      <h3 id="mTitle">确认</h3>
+      <p id="mText"></p>
+      <div class="mrow">
+        <button id="mNo" type="button">取消</button>
+        <button id="mYes" type="button" class="yes">确定</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function fmtTime(ts) {
+    if (!ts) return '';
+    var d = new Date(ts);
+    var p = function (n) { return String(n).padStart(2, '0'); };
+    return p(d.getHours()) + ':' + p(d.getMinutes());
+  }
+
+  var PID = localStorage.getItem('guess_pid');
+  if (!PID) {
+    PID = 'g' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+    localStorage.setItem('guess_pid', PID);
+  }
+
+  var CODE = '', STATE = null, ES = null, POLL = null;
+  var busy = false, mode = 'chat', toastTimer = null, confirmFn = null;
+  var lastPhase = '', lastPendingId = 0, roomsTimer = null;
+  var ACCOUNT_NAME = '我';
+
+  var PHASE_CN = { lobby: '等人', words: '写词', playing: '进行中', won: '胜负已分', continue: '加赛', over: '已结束' };
+
+  function toast(text) {
+    var el = $('toast');
+    if (!el) return;
+    el.textContent = text;
+    el.classList.remove('hidden');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.classList.add('hidden'); }, 2400);
+  }
+  function confirmBox(title, text, fn) {
+    $('mTitle').textContent = title;
+    $('mText').textContent = text;
+    confirmFn = fn || null;
+    $('modal').classList.remove('hidden');
+  }
+  $('mYes').onclick = function () {
+    $('modal').classList.add('hidden');
+    var f = confirmFn; confirmFn = null;
+    if (f) f();
+  };
+  $('mNo').onclick = function () {
+    $('modal').classList.add('hidden');
+    confirmFn = null;
+  };
+
+  function post(path, body) {
+    return fetch(path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(Object.assign({ code: CODE, pid: PID }, body || {}))
+    }).then(function (r) { return r.json(); });
+  }
+
+  /* ---------------- 进门 ---------------- */
+  var accountReady = fetch('/api/auth/me', { credentials: 'same-origin' })
+    .then(function (r) { return r.json(); })
+    .then(function (me) {
+      if (me && me.ok && me.name) ACCOUNT_NAME = String(me.name).slice(0, 12);
+      var el = $('acctName');
+      if (el) el.textContent = ACCOUNT_NAME;
+    })
+    .catch(function () {});
+
+  var qs = new URLSearchParams(location.search);
+  $('roomIn').value = (qs.get('room') || '').toUpperCase();
+  $('roomIn').addEventListener('input', function (e) {
+    e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+  });
+  $('roomIn').addEventListener('keydown', function (e) { if (e.key === 'Enter') enterRoom(); });
+
+  function jmsg(t, ok) {
+    var el = $('joinMsg');
+    el.textContent = t || '';
+    el.className = 'jmsg' + (ok ? ' ok' : '');
+  }
+
+  $('randBtn').onclick = function () {
+    var s = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', c = '';
+    for (var i = 0; i < 5; i++) c += s[Math.floor(Math.random() * s.length)];
+    $('roomIn').value = c;
+    $('roomIn').focus();
+  };
+
+  async function enterRoom() {
+    var code = $('roomIn').value.trim().toUpperCase();
+    await accountReady;
+    if (!code) return jmsg('先填个房间号，或者点「随机开一间」');
+    $('enterBtn').disabled = true;
+    jmsg('正在连接…', true);
+    fetch('/api/guess/enter', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code: code, name: ACCOUNT_NAME, pid: PID })
+    }).then(function (r) { return r.json(); }).then(function (r) {
+      $('enterBtn').disabled = false;
+      if (!r || r.error) return jmsg((r && r.error) || '进不去，检查一下网络');
+      CODE = r.state.code;
+      history.replaceState(null, '', '/guess?room=' + encodeURIComponent(CODE));
+      $('join').classList.add('hidden');
+      $('room').classList.remove('hidden');
+      $('codeTxt').textContent = CODE;
+      applyState(r.state);
+      connect();
+    }).catch(function () {
+      $('enterBtn').disabled = false;
+      jmsg('连不上服务器，检查一下网络');
+    });
+  }
+  $('enterBtn').onclick = enterRoom;
+
+  /* ---------------- 加入页房间列表 ---------------- */
+  function loadRooms() {
+    fetch('/api/guess/rooms').then(function (r) { return r.json(); }).then(function (d) {
+      var box = $('roomList');
+      var rooms = (d && d.rooms) || [];
+      if (!rooms.length) { box.innerHTML = '<div class="rempty">还没有人开房</div>'; return; }
+      box.innerHTML = rooms.map(function (r) {
+        var who = (r.people || []).map(function (p) { return p.name; }).join('、') || '空房';
+        return '<button class="rrow" type="button" data-room="' + esc(r.code) + '">' +
+          '<span class="rcode">' + esc(r.code) + '</span>' +
+          '<span class="rwho">' + esc(who) + '</span>' +
+          '<span class="rn">' + r.n + ' 人 · ' + (PHASE_CN[r.phase] || r.phase) + '</span></button>';
+      }).join('');
+      Array.prototype.forEach.call(box.querySelectorAll('[data-room]'), function (b) {
+        b.onclick = function () {
+          $('roomIn').value = b.getAttribute('data-room');
+          $('roomIn').focus();
+        };
+      });
+    }).catch(function () {});
+  }
+  loadRooms();
+  roomsTimer = setInterval(function () {
+    var join = $('join');
+    if (join && !join.classList.contains('hidden') && !document.hidden) loadRooms();
+  }, 8000);
+
+  /* ---------------- 实时 ---------------- */
+  function connect() {
+    if (ES) { try { ES.close(); } catch (e) {} }
+    if (POLL) { clearInterval(POLL); POLL = null; }
+    ES = new EventSource('/api/guess/stream?code=' + encodeURIComponent(CODE) + '&pid=' + encodeURIComponent(PID));
+    ES.addEventListener('hello', function (e) {
+      var d = JSON.parse(e.data);
+      applyState(d.state);
+    });
+    ES.addEventListener('state', function (e) {
+      var d = JSON.parse(e.data);
+      applyState(d.state);
+    });
+    ES.onerror = function () {
+      if (!POLL) POLL = setInterval(pollOnce, 3000);
+    };
+    ES.onopen = function () {
+      if (POLL) { clearInterval(POLL); POLL = null; }
+    };
+  }
+  function pollOnce() {
+    fetch('/api/guess/state?code=' + encodeURIComponent(CODE) + '&pid=' + encodeURIComponent(PID))
+      .then(function (r) { return r.json(); })
+      .then(function (r) {
+        if (r && r.needJoin) {
+          toast('房间状态已失效，请重新进入');
+          setTimeout(function () { location.href = '/guess'; }, 1400);
+          return;
+        }
+        if (r && r.state) applyState(r.state);
+      }).catch(function () {});
+  }
+
+  function applyState(st) {
+    if (!st) return;
+    var prevPhase = STATE ? STATE.phase : '';
+    var prevPending = STATE && STATE.pending ? STATE.pending.id : 0;
+    var prevTurn = STATE ? STATE.myTurn : false;
+    STATE = st;
+
+    $('phasePill').textContent = PHASE_CN[st.phase] || st.phase;
+    $('phasePill').className = 'pill ' + (st.myTurn ? 'turn' : 'idle');
+    $('oppDot').classList.toggle('on', !!(st.opponent && st.opponent.online));
+    $('whoTxt').textContent = st.opponent
+      ? ('对方 ' + st.opponent.name + (st.opponent.online ? ' 在线' : ' 离线'))
+      : '等待对方进房';
+    $('roundTxt').textContent = '第 ' + (st.round || 1) + ' 局';
+
+    /* 轮次 / 待处理变化提示 */
+    if (prevPhase && prevPhase !== st.phase) {
+      if (st.phase === 'playing' && prevPhase === 'words') toast('双方都写好了词，开始了');
+      else if (st.phase === 'won') toast('有人猜中了！');
+      else if (st.phase === 'continue') toast('加赛开始：接着猜对方的词');
+      else if (st.phase === 'over') toast('本局结束');
+    }
+    if (st.pending && st.pending.id !== prevPending) {
+      if (st.pending.needAnswer) toast('对方提问了');
+      else if (st.pending.needJudge) toast('对方猜了一个词，等你判定');
+    }
+    if (st.myTurn && !prevTurn) {
+      if (mode === 'chat') mode = (st.turn === st.seat ? 'ask' : 'chat');
+      toast('轮到你了');
+    }
+    if (!st.myTurn && (mode === 'ask' || mode === 'guess')) mode = 'chat';
+
+    render();
+  }
+
+  /* ---------------- 渲染 ---------------- */
+  function render() {
+    var st = STATE;
+    if (!st) return;
+    var stage = $('stage');
+    var top = stage.scrollTop;
+    var oldChat = $('chatLog');
+    var chatTop = oldChat ? oldChat.scrollTop : 0;
+    var stick = !oldChat || (oldChat.scrollHeight - oldChat.scrollTop - oldChat.clientHeight < 40);
+    /* 状态推送会重建 stage：先记住正在输入的内容与光标，避免对方发聊天时把
+       写到一半的词 / 回答冲掉。 */
+    var keep = {};
+    ['wordIn', 'ansIn', 'judgeNote'].forEach(function (id) {
+      var el = $(id);
+      if (!el) return;
+      keep[id] = {
+        v: el.value,
+        focus: document.activeElement === el,
+        s: el.selectionStart,
+        e: el.selectionEnd,
+      };
+    });
+
+    var main = [];
+    /* 胜负 / 结束卡片本身已经包含双方词与结果，不再重复一张状态卡 */
+    if (st.phase !== 'won' && st.phase !== 'over') main.push(renderStatus(st));
+    if (st.phase === 'lobby') main.push(renderLobby(st));
+    else if (st.phase === 'words') main.push(renderWords(st));
+    else if (st.phase === 'playing' || st.phase === 'continue') main.push(renderPlay(st));
+    else if (st.phase === 'won') main.push(renderWon(st));
+    else if (st.phase === 'over') main.push(renderOver(st));
+
+    if (st.timeline && st.timeline.length) main.push(renderTimeline(st));
+    if (st.log && st.log.length) main.push(renderLog(st));
+
+    stage.innerHTML =
+      '<div class="col main">' + main.join('') + '</div>' +
+      '<div class="col side">' + renderChat(st) + '</div>';
+
+    Object.keys(keep).forEach(function (id) {
+      var el = $(id);
+      if (!el) return;
+      el.value = keep[id].v;
+      if (keep[id].focus) {
+        el.focus();
+        try { el.setSelectionRange(keep[id].s, keep[id].e); } catch (e) {}
+      }
+    });
+
+    stage.scrollTop = top;
+    var chat = $('chatLog');
+    if (chat) chat.scrollTop = stick ? chat.scrollHeight : chatTop;
+
+    updateComposer(st);
+    bindWordBox();
+  }
+
+  function myName(st) { return st.me ? st.me.name : '我'; }
+  function oppName(st) { return st.opponent ? st.opponent.name : '对方'; }
+
+  function renderStatus(st) {
+    var title = '', desc = '';
+    var p = st.pending;
+    var winnerText = st.winnerName || '';
+    if (st.phase === 'lobby') {
+      title = '等人到齐';
+      desc = st.users.length < 2
+        ? '把房间号发给对方，等对方进来。两个人都在后各自点「准备好了」。'
+        : (st.myReady ? '你已经准备好了，等对方点准备。' : '两个人都准备好后开始写词。');
+    } else if (st.phase === 'words') {
+      title = st.myWord ? '你的词已写好' : '写下一个词';
+      desc = st.myWord
+        ? '等对方写好。双方都提交后才正式开局，谁先交都不会提前暴露。'
+        : '写一个词、一个名字或一句短语，最多 24 个字；提交后不能修改。';
+    } else if (st.phase === 'playing') {
+      if (p && p.needAnswer) { title = '请回答 ' + p.name + ' 的提问'; desc = '自由输入你的回答，不用只答「是 / 不是」。回答后轮到对方行动。'; }
+      else if (p && p.needJudge) { title = p.name + ' 猜了一个词'; desc = '请在上方判定「猜对了 / 还不对」。判定后轮到对方提问或猜词。'; }
+      else if (p) { title = '等 ' + oppName(st) + ' 回答或判定'; desc = '对方处理完这一条，就轮到你了。'; }
+      else if (st.myTurn) { title = '轮到你'; desc = '一次只能做一件事：提问，或者猜词。做完就轮到对方。'; }
+      else { title = '等 ' + oppName(st) + ' 行动'; desc = '对方会提问或猜词；你也可以先在聊天里说话。'; }
+    } else if (st.phase === 'continue') {
+      var loserName = st.isWinner ? oppName(st) : myName(st);
+      var winnerName = st.isWinner ? myName(st) : oppName(st);
+      if (p && p.needAnswer) { title = '请回答 ' + p.name + ' 的提问'; desc = '加赛中失败者要等你回答后才能继续；自由输入即可。'; }
+      else if (p && p.needJudge) { title = p.name + ' 又猜了一个词'; desc = '请判定「猜对了 / 还不对」；猜对后本局结束。'; }
+      else if (st.isWinner) { title = '你是胜者'; desc = '等 ' + loserName + ' 接着猜你的词。对方每问一次、猜一次，都要你先回答或判定；你随时可以发消息。'; }
+      else if (st.myTurn) { title = '轮到你接着猜'; desc = '继续提问或猜 ' + winnerName + ' 的词，一次只能做一件事；必须等对方回答或判定后才能继续。'; }
+      else { title = '等 ' + winnerName + ' 回答或判定'; desc = '对方处理完后你才能继续提问或猜词。'; }
+    } else if (st.phase === 'won') {
+      title = st.isWinner ? '你猜中了！' : winnerText + ' 猜中了你的词';
+      desc = st.isWinner ? '你可以让对方接着猜你的词，也可以就此结束。' : '你可以申请接着猜对方的词，也可以结束本局。';
+    } else if (st.phase === 'over') {
+      title = '本局结束';
+      desc = winnerText
+        ? (st.isWinner ? '你赢了这一局。双方都点「再来一局」才会重新开始。' : winnerText + ' 赢了这一局。双方都点「再来一局」才会重新开始。')
+        : '双方都点「再来一局」才会重新开始。';
+    }
+
+    var myWord = st.myWord ? esc(st.myWord) : '<span class="muted">还没写</span>';
+    var oppWord = st.oppWord != null
+      ? '<b class="' + (st.phase === 'over' ? '' : 'mine') + '">' + esc(st.oppWord) + '</b>'
+      : '<b class="muted">？？？</b>';
+
+    return '<section class="status">' +
+      '<div class="kicker">第 ' + (st.round || 1) + ' 局 · ' + (PHASE_CN[st.phase] || '') + '</div>' +
+      '<h2 class="stitle">' + esc(title) + '</h2>' +
+      '<p class="sdesc">' + esc(desc) + '</p>' +
+      '<div class="wordline"><span>我的词</span>' + (st.myWord ? '<b class="mine">' + myWord + '</b>' : myWord) +
+      '<span>对方的词</span>' + oppWord + '</div>' +
+      '</section>';
+  }
+
+  function renderLobby(st) {
+    var rows = st.users.map(function (u) {
+      var ready = (st.ready && st.ready[u.seat]) ? '已准备' : '未准备';
+      return '<div class="pl"><span class="dot' + (u.online ? ' on' : '') + '"></span>' +
+        '<span>' + esc(u.name) + (u.me ? '（我）' : '') + '</span>' +
+        '<span class="tag">' + (u.me ? '自己' : '对手') + '</span>' +
+        '<span class="st' + (ready === '已准备' ? ' ok' : '') + '">' + ready + '</span></div>';
+    }).join('');
+    var btn;
+    if (st.users.length < 2) btn = '<button class="btn primary" type="button" disabled>等对方进房</button>';
+    else if (st.myReady) btn = '<button class="btn" type="button" disabled>已准备，等对方</button>';
+    else btn = '<button class="btn primary" type="button" data-ready="1">准备好了</button>';
+    return '<section class="panel"><div class="ph">准备 <span>' + st.users.length + ' / 2 人</span></div>' +
+      '<div class="players">' + rows + '</div>' +
+      '<div class="brow">' + btn + '</div>' +
+      '<p class="tip">两个人都点「准备好了」才进入写词；任何一方中途离开，对局会重置。</p></section>';
+  }
+
+  function renderWords(st) {
+    if (st.myWord) {
+      return '<section class="panel"><div class="ph">写词 <span>已提交</span></div>' +
+        '<div class="submitted">你的词：<b>' + esc(st.myWord) + '</b><br>等对方写好，双方都提交后自动开局。</div>' +
+        '<p class="tip">提交后不能修改；对方的词在猜中或本局结束前不会显示。</p></section>';
+    }
+    return '<section class="panel"><div class="ph">写词 <span>互相看不到</span></div>' +
+      '<div class="wordbox"><input id="wordIn" maxlength="24" placeholder="写下一个词，最多 24 个字" autocomplete="off">' +
+      '<button class="btn primary" id="wordBtn" type="button">提交</button></div>' +
+      '<p class="tip">提交后不能修改。双方都提交后才正式开局，先交的一方不会提前暴露。</p></section>';
+  }
+
+  function renderPlay(st) {
+    var html = [];
+    if (st.phase === 'continue') {
+      var loserName = st.isWinner ? oppName(st) : myName(st);
+      var winnerName = st.isWinner ? myName(st) : oppName(st);
+      html.push('<section class="notice"><div class="n-text">加赛进行中：<b>' + esc(loserName) +
+        '</b> 继续猜 <b>' + esc(winnerName) + '</b> 的词。失败者每做完一次就要等胜者回答或判定；胜者可以随时发消息。</div></section>');
+    }
+    var p = st.pending;
+    if (p) {
+      html.push(renderPending(st, p));
+    } else if (st.canAct) {
+      html.push('<section class="panel"><div class="ph">轮到你 <span>只能做一件事</span></div>' +
+        '<p class="tip" style="font-size:12.5px;margin-top:6px">用下方「提问」问一个问题，或用「猜词」直接猜对方的词；发出去就轮到对方。</p></section>');
+    }
+    if (!st.timeline || !st.timeline.length) {
+      html.push('<section class="panel"><div class="ph">问答记录 <span>0 条</span></div>' +
+        '<div class="empty">还没有提问或猜词。' + (st.canAct ? '轮到你时先问一个问题试试。' : '等对方行动。') + '</div></section>');
+    }
+    return html.join('');
+  }
+
+  function renderPending(st, p) {
+    var isQ = p.kind === 'q';
+    var head = '<div class="ptop"><span class="kb' + (isQ ? '' : ' guess') + '">' + (isQ ? '提问' : '猜词') + '</span>' +
+      '<span class="pwho">' + esc(p.name) + '</span>' +
+      '<span class="ptime">' + fmtTime(p.at) + '</span></div>';
+    var body = '<div class="ptext">' + esc(p.text) + '</div>';
+    var foot;
+    if (p.needAnswer) {
+      foot = '<div class="ansbox"><input id="ansIn" maxlength="300" placeholder="写下你的回答，可以解释，不用只答是或不是" autocomplete="off">' +
+        '<button type="button" data-answer="1">回答</button></div>';
+    } else if (p.needJudge) {
+      foot = '<div class="judgebox"><input id="judgeNote" maxlength="80" placeholder="可补充一句（可不填）" autocomplete="off">' +
+        '<button class="btn safe" type="button" data-judge="correct">猜对了</button>' +
+        '<button class="btn warn" type="button" data-judge="wrong">还不对</button></div>';
+    } else if (isQ) {
+      foot = '<div class="waiting">等 ' + esc(p.name === myName(st) ? oppName(st) : p.name) + ' 回答…</div>';
+    } else {
+      foot = '<div class="waiting">等对方判定…</div>';
+    }
+    return '<section class="pending">' + head + body + foot + '</section>';
+  }
+
+  function renderTimeline(st) {
+    var items = st.timeline.map(function (it) {
+      var isQ = it.kind === 'q';
+      var right = '';
+      if (isQ) {
+        right = '<div class="answerline"><b>' + esc(it.by || '对方') + '：</b>' + esc(it.answer || '') + '</div>';
+      } else if (it.verdict === 'correct') {
+        right = '<span class="verdict correct">猜对了</span>' + (it.note ? '<span class="note">' + esc(it.note) + '</span>' : '');
+      } else {
+        right = '<span class="verdict wrong">还不对</span>' + (it.note ? '<span class="note">' + esc(it.note) + '</span>' : '');
+      }
+      return '<div class="item"><div class="ihead"><span class="kb' + (isQ ? '' : ' guess') + '">' + (isQ ? '提问' : '猜词') + '</span>' +
+        '<span class="iwho">' + esc(it.name) + '</span>' +
+        '<span class="ptime">' + fmtTime(it.at) + '</span></div>' +
+        '<div class="itext">' + esc(it.text) + '</div>' + right + '</div>';
+    }).join('');
+    return '<section class="panel"><div class="ph">问答记录 <span>' + st.timeline.length + ' 条</span></div>' + items + '</section>';
+  }
+
+  function renderWon(st) {
+    var winnerWord = st.isWinner ? st.myWord : st.oppWord;
+    var loserWord = st.isWinner ? st.oppWord : st.myWord;
+    var buttons = st.isWinner
+      ? '<button class="btn primary" type="button" data-decide="continue">让 TA 接着猜我的词</button>' +
+        '<button class="btn warn" type="button" data-decide="end">就此结束</button>'
+      : '<button class="btn soft" type="button" data-decide="continue"' + (st.reqContinue ? ' disabled' : '') + '>' +
+        (st.reqContinue ? '已申请，等对方同意' : '我想接着猜') + '</button>' +
+        '<button class="btn warn" type="button" data-decide="end">结束本局</button>';
+    var note = '';
+    if (st.reqContinue) {
+      note = st.isWinner
+        ? '<p class="tip" style="color:var(--seal)">对方希望接着猜你的词。点上面的按钮就开始加赛。</p>'
+        : '<p class="tip">已向胜者申请接着猜，等对方决定；对方同意后顺序会变成你提问、对方回答。</p>';
+    }
+    return '<section class="panel result"><div class="kicker">胜负已分</div>' +
+      '<h2>' + (st.isWinner ? '你猜中了！' : esc(st.winnerName || '对方') + ' 猜中了你的词') + '</h2>' +
+      '<p class="rdesc">' + (st.isWinner
+        ? '你先猜中了对方的词。可以让对方接着猜你的词（加赛），也可以就此结束。'
+        : '对方先猜中了你的词。你可以申请接着猜对方的词，也可以直接结束。') + '</p>' +
+      '<div class="words"><div><span>胜者的词</span><b class="mine">' + esc(winnerWord || '？？？') + '</b></div>' +
+      '<div><span>被猜中的词</span><b>' + esc(loserWord || '？？？') + '</b></div></div>' +
+      '<div class="brow">' + buttons + '</div>' + note + '</section>';
+  }
+
+  function renderOver(st) {
+    var word0 = st.words && st.words[0] != null ? st.words[0] : '';
+    var word1 = st.words && st.words[1] != null ? st.words[1] : '';
+    var mine = st.seat === 0 ? word0 : word1;
+    var opp = st.seat === 0 ? word1 : word0;
+    var btn = st.myReady
+      ? '<button class="btn" type="button" disabled>已准备，等对方</button>'
+      : '<button class="btn primary" type="button" data-ready="1">再来一局</button>';
+    var reason = st.overReason === '加赛猜中' ? '加赛中失败者也猜中了对方的词，本局结束。'
+      : (st.overReason === '手动结束' ? '有一方选择结束本局。' : '本局已结束，双方的词都已公开。');
+    return '<section class="panel result"><div class="kicker">本局结束</div>' +
+      '<h2>' + (st.winnerName ? esc(st.winnerName) + ' 获胜' : '本局结束') + '</h2>' +
+      '<p class="rdesc">' + esc(reason) + '</p>' +
+      '<div class="words"><div><span>我的词</span><b class="mine">' + esc(mine || '？？？') + '</b></div>' +
+      '<div><span>对方的词</span><b>' + esc(opp || '？？？') + '</b></div></div>' +
+      '<div class="brow">' + btn + '</div>' +
+      '<p class="tip">双方都点「再来一局」才会开始新的一局；只点一次会一直等对方。</p></section>';
+  }
+
+  function renderChat(st) {
+    var msgs = st.chat || [];
+    var html = '<section class="panel chat"><div class="ph">聊天 <span>' + msgs.length + ' 条</span></div>' +
+      '<div class="chatlog" id="chatLog">';
+    if (!msgs.length) {
+      html += '<div class="empty">还没有消息，先打个招呼。</div>';
+    } else {
+      html += msgs.map(function (m) {
+        return '<div class="msg ' + (m.mine ? 'me' : 'them') + '">' +
+          (m.mine ? '' : '<span class="who">' + esc(m.name) + '</span>') +
+          esc(m.text) + '<span class="mt">' + fmtTime(m.at) + '</span></div>';
+      }).join('');
+    }
+    html += '</div></section>';
+    return html;
+  }
+
+  function renderLog(st) {
+    return '<details class="logbox"><summary>房间动态</summary><div class="loglist">' +
+      st.log.slice().reverse().map(function (l) {
+        return '<div>' + fmtTime(l.at) + ' · ' + esc(l.text) + '</div>';
+      }).join('') + '</div></details>';
+  }
+
+  /* ---------------- 输入区 ---------------- */
+  var PH = {
+    ask: '问对方一个问题，例如：它是水果吗？',
+    guess: '写下你猜的词',
+    chat: '随便聊两句',
+    answer: '写下你的回答，可以解释，不用只答是或不是'
+  };
+  var MAXLEN = { ask: 160, guess: 40, chat: 300, answer: 300 };
+
+  function effectiveMode(st) {
+    if (st.pending && st.pending.needAnswer) return 'answer';
+    return mode;
+  }
+
+  function updateComposer(st) {
+    var eff = effectiveMode(st);
+    var askBtn = document.querySelector('#modes [data-mode="ask"]');
+    var guessBtn = document.querySelector('#modes [data-mode="guess"]');
+    var chatBtn = document.querySelector('#modes [data-mode="chat"]');
+    var canPlay = st.phase === 'playing' || st.phase === 'continue';
+    var askOk = canPlay && st.canAct;
+    var guessOk = canPlay && st.canAct;
+
+    askBtn.disabled = !askOk;
+    guessBtn.disabled = !guessOk;
+    chatBtn.disabled = eff === 'answer';
+
+    Array.prototype.forEach.call(document.querySelectorAll('#modes button'), function (b) {
+      b.classList.toggle('on', eff !== 'answer' && b.getAttribute('data-mode') === mode);
+    });
+
+    var input = $('input');
+    input.placeholder = eff === 'answer' ? '请在上方的提问卡片里回答' : (PH[eff] || PH.chat);
+    input.maxLength = MAXLEN[eff] || 300;
+    input.disabled = busy || eff === 'answer';
+    $('sendBtn').disabled = busy || eff === 'answer';
+
+    var hint = '';
+    if (st.phase === 'lobby') {
+      hint = st.users.length < 2 ? '等对方进房后，两个人都点「准备好了」。' : '两个人都准备好后开始写词。';
+    } else if (st.phase === 'words') {
+      hint = st.myWord ? '已提交，等对方写好。' : '在上方写下一个词并提交；提交后不能修改。';
+    } else if (st.pending && st.pending.needAnswer) {
+      hint = '现在请先回答对方的提问；回答后轮到对方行动。';
+    } else if (st.pending && st.pending.needJudge) {
+      hint = '对方猜了一个词，请在上方点「猜对了 / 还不对」；也可以先在这里聊天。';
+    } else if (st.phase === 'playing' && st.myTurn) {
+      hint = '一次只能做一件事：提问或猜词，发出去就轮到对方。';
+    } else if (st.phase === 'continue') {
+      hint = st.isWinner
+        ? '你是胜者：对方提问或猜词后由你回答 / 判定；你随时可以在聊天里发消息。'
+        : (st.myTurn ? '继续提问或猜对方的词；必须等对方回答或判定后才能做下一次。' : '等胜者回答或判定后再继续。');
+    } else if (st.phase === 'won') {
+      hint = st.isWinner ? '决定让对方接着猜，或结束本局。' : '申请接着猜，或结束本局。';
+    } else if (st.phase === 'over') {
+      hint = '双方都点「再来一局」才会开始新的一局。';
+    } else {
+      hint = '等对方行动；你可以先在聊天里说话。';
+    }
+    $('chint').textContent = hint;
+  }
+
+  Array.prototype.forEach.call(document.querySelectorAll('#modes button'), function (b) {
+    b.onclick = function () {
+      if (b.disabled) return;
+      mode = b.getAttribute('data-mode');
+      updateComposer(STATE || {});
+      $('input').focus();
+    };
+  });
+
+  $('sendBtn').onclick = send;
+  $('input').addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && !e.isComposing) send();
+  });
+
+  function send() {
+    if (busy || !STATE) return;
+    var st = STATE;
+    var eff = effectiveMode(st);
+    if (eff === 'answer' && (!st.pending || !st.pending.needAnswer)) return toast('现在没有要回答的提问');
+    if ((eff === 'ask' || eff === 'guess') && !st.canAct) return toast('还没轮到你，或对方还没处理完');
+    if (eff === 'ask' && st.phase !== 'playing' && st.phase !== 'continue') return toast('现在还不能提问');
+    if (eff === 'guess' && st.phase !== 'playing' && st.phase !== 'continue') return toast('现在还不能猜词');
+    var text = $('input').value.trim();
+    if (!text) return;
+
+    var path = eff === 'answer' ? '/api/guess/answer'
+      : (eff === 'ask' ? '/api/guess/ask'
+        : (eff === 'guess' ? '/api/guess/guess' : '/api/guess/chat'));
+    busy = true;
+    updateComposer(st);
+    post(path, { text: text }).then(function (r) {
+      busy = false;
+      if (r && r.error) { updateComposer(STATE); return toast(r.error); }
+      $('input').value = '';
+      if (r && r.state) applyState(r.state);
+      else if (r && r.ok) pollOnce();
+      updateComposer(STATE || st);
+      $('input').focus();
+    }).catch(function () {
+      busy = false;
+      updateComposer(STATE || st);
+      toast('发送失败，检查一下网络');
+    });
+  }
+
+  /* ---------------- 房间内操作 ---------------- */
+  $('stage').addEventListener('click', function (e) {
+    var el = e.target.closest ? e.target.closest('[data-ready],[data-judge],[data-decide],[data-answer]') : null;
+    if (!el) return;
+
+    if (el.hasAttribute('data-ready')) {
+      return doAct('/api/guess/ready', {});
+    }
+    if (el.hasAttribute('data-answer')) {
+      var ans = $('ansIn');
+      var t = ans ? ans.value.trim() : '';
+      if (!t) return toast('先写下你的回答');
+      return doAct('/api/guess/answer', { text: t });
+    }
+    if (el.hasAttribute('data-judge')) {
+      var noteEl = $('judgeNote');
+      var note = noteEl ? noteEl.value.trim() : '';
+      return doAct('/api/guess/judge', { verdict: el.getAttribute('data-judge'), note: note });
+    }
+    var act = el.getAttribute('data-decide');
+    if (act === 'end') {
+      return confirmBox('结束本局', '确定结束本局吗？结束后双方的词都会公开。', function () {
+        doAct('/api/guess/decide', { action: 'end' });
+      });
+    }
+    if (act === 'continue') {
+      return doAct('/api/guess/decide', { action: 'continue' });
+    }
+  });
+
+  function doAct(path, body) {
+    post(path, body).then(function (r) {
+      if (r && r.error) return toast(r.error);
+      if (r && r.state) applyState(r.state);
+      else pollOnce();
+    }).catch(function () { toast('操作失败，检查一下网络'); });
+  }
+
+  /* 写词卡片的输入框每轮渲染后重新绑定 */
+  function bindWordBox() {
+    var inp = $('wordIn'), btn = $('wordBtn');
+    if (!inp || !btn) return;
+    var submit = function () {
+      var v = inp.value.trim();
+      if (!v) return toast('先写下一个词');
+      btn.disabled = true;
+      post('/api/guess/word', { text: v }).then(function (r) {
+        btn.disabled = false;
+        if (r && r.error) return toast(r.error);
+        inp.value = '';
+        if (r && r.state) applyState(r.state);
+        else pollOnce();
+      }).catch(function () {
+        btn.disabled = false;
+        toast('提交失败，检查一下网络');
+      });
+    };
+    btn.onclick = submit;
+    inp.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.isComposing) submit(); });
+  }
+
+  $('copyBtn').onclick = function () {
+    var text = CODE;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () { toast('房间号已复制'); })
+        .catch(function () { toast('房间号：' + text); });
+    } else {
+      toast('房间号：' + text);
+    }
+  };
+
+  $('backBtn').onclick = function (e) {
+    e.preventDefault();
+    if (!CODE) { location.href = '/'; return; }
+    post('/api/guess/leave', {}).then(function () { location.href = '/'; })
+      .catch(function () { location.href = '/'; });
+  };
+
+})();
+</script>
+</body>
+</html>

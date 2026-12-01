@@ -648,7 +648,7 @@ html[data-lx="paper"] #gb .bgl{background-image:
     <h2>怎么玩</h2>
     <p class="sub">两个人各自打开同一个房间号，写同一个词。</p>
     <ol>
-      <li>输入房间号和昵称进入房间，把邀请链接发给对方，两人会合到同一个房间。</li>
+      <li>输入房间号进入房间（名字自动用你的账号名），把邀请链接发给对方，两人会合到同一个房间。</li>
       <li>两人都点「我准备好了」才会开局。</li>
       <li>开局后，两人<b>各自</b>写一个词或短句并提交，<b>都提交后</b>才一起揭晓；先交的一方看不到对方的词。</li>
       <li>完全相同（忽略空格、不区分大小写）→ <b>本局成功</b>，音效与彩带庆祝。</li>
@@ -977,8 +977,7 @@ html[data-lx="paper"] #gb .bgl{background-image:
     clearTimeout(toast._t);
     toast._t = setTimeout(function(){ t.classList.remove('show'); }, 1800);
   }
-  /* 默认房号固定 0000；昵称只有「用户手动改过」才用 lx_name_manual，
-     否则一直跟随登录账号名。旧版本存的 lx_name（可能是「小鱼」）直接作废。 */
+  /* 默认房号固定 0000；名字只跟随登录账号，页面不再提供改名入口。 */
   var DEFAULT_ROOM = '0000';
   var ACCOUNT_NAME = '';
   var meReady = fetch('/api/auth/me', { credentials: 'same-origin' })
@@ -991,8 +990,8 @@ html[data-lx="paper"] #gb .bgl{background-image:
       if (me.uid) { PID = 'u' + me.uid; sset('lx_pid', PID); }
     })
     .catch(function(){});
-  sdel('lx_name');
-  function myName(){ return sget('lx_name_manual', '') || ACCOUNT_NAME || '玩家'; }
+  sdel('lx_name'); sdel('lx_name_manual');
+  function myName(){ return ACCOUNT_NAME || '玩家'; }
   function post(path, obj){
     return fetch(path, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(obj) })
       .then(function(r){ return r.json(); })
@@ -1007,8 +1006,7 @@ html[data-lx="paper"] #gb .bgl{background-image:
       '<h2>🌐 联机房间</h2>' +
       '<p class="sub">两个人各自打开同一个房间号，就能远程一起写词。玩法：两边都提交后才同时揭晓，完全相同即成功。</p>' +
       '<div class="lxj-field"><label>房间号</label><input id="lxjRoom" maxlength="12" placeholder="默认 0000" autocomplete="off"></div>' +
-      '<div class="lxj-field"><label>昵称</label><input id="lxjName" maxlength="12" placeholder="默认用账号昵称" autocomplete="off"></div>' +
-      '<div class="lxj-tip">💡 把 <b>/lingxi?room=房间号</b> 发给对方，点开会自动填好房间号。房间最多 2 人；刷新页面会自动回到当前房间。</div>' +
+      '<div class="lxj-tip">💡 名字直接跟随你的登录账号（想改显示名请到「我的账号」改账号名）。把 <b>/lingxi?room=房间号</b> 发给对方，点开会自动填好房间号。房间最多 2 人；刷新页面会自动回到当前房间。</div>' +
       '<p class="lxj-err" id="lxjErr"></p>' +
       '<div class="lxj-row"><button class="btn ghost" id="lxjRules" type="button">玩法说明</button>' +
         '<button class="btn primary" id="lxjGo" type="button">进入房间</button></div>' +
@@ -1378,26 +1376,18 @@ html[data-lx="paper"] #gb .bgl{background-image:
     lastRev = -1; lastPhase = ''; lastRound = -1; lastSubSig = '';
     ui.hidden = true; setTitle();
     $('#lxjRoom').value = DEFAULT_ROOM;
-    $('#lxjName').value = NAME || myName();
     joinErr(''); join.hidden = false;
     toast('已离开房间');
   }
 
   /* ---------- 事件绑定 ---------- */
-  function goJoin(){ enter($('#lxjRoom').value, $('#lxjName').value, false); }
+  function goJoin(){ enter($('#lxjRoom').value, myName(), false); }
   $('#lxjRules').addEventListener('click', function(){
     if (window.LxAudio) window.LxAudio.click();
     $('#modal-rules').hidden = false;
   });
   $('#lxjGo').addEventListener('click', goJoin);
-  /* 昵称只在用户手动改过时记下来；没改就一直跟随账号昵称 */
-  $('#lxjName').addEventListener('input', function(){
-    var v = $('#lxjName').value.trim();
-    if (v) sset('lx_name_manual', v); else sdel('lx_name_manual');
-  });
-  ['lxjRoom', 'lxjName'].forEach(function(id){
-    $('#' + id).addEventListener('keydown', function(e){ if (e.key === 'Enter') { e.preventDefault(); goJoin(); } });
-  });
+  $('#lxjRoom').addEventListener('keydown', function(e){ if (e.key === 'Enter') { e.preventDefault(); goJoin(); } });
 
   [0, 1].forEach(function(i){
     var wi = $('#lxoWord' + i, ui), sb = $('#lxoSubmit' + i, ui), act = $('#lxoAct' + i, ui);
@@ -1423,7 +1413,6 @@ html[data-lx="paper"] #gb .bgl{background-image:
     var urlRoom = new URLSearchParams(location.search).get('room');
     var savedRoom = sget('lx_mode', '') === 'online' ? sget('lx_room', '') : '';
     $('#lxjRoom').value = urlRoom || savedRoom || sget('lx_room', '') || DEFAULT_ROOM;
-    $('#lxjName').value = myName();
     if (savedRoom) {
       enter(savedRoom, myName(), true).then(function(ok){
         if (!ok) { sdel('lx_mode'); join.hidden = false; }

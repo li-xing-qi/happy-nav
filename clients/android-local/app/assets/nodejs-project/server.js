@@ -152,6 +152,9 @@ const SOUP = require('./soup.js')({
   ai: { ask: (info) => AI_HOOK.soupAnswer(info) },
 });
 
+/* 「猜词」：两人各写一个词，轮流提问 / 猜词；独立房间服务，零依赖 */
+const GUESS = require('./guess.js')({ DATA, json, readBody, normCode });
+
 /* 「并肩割草」：游戏本体在 public/survivor/，这两个模块是适配层与联机房间 */
 const SURVIVOR = require('./survivor.js')({
   DATA, json, readBody,
@@ -1181,6 +1184,24 @@ const server = http.createServer(safe(async (req, res) => {
   if (p === '/api/auth/me') {
     return json(res, { ok: true, uid: 'local', name: localAdminName(), admin: true });
   }
+  /* ---------- 账号名：本机唯一可改显示名的地方 ----------
+   * 页面不再各自输入昵称，统一读这里；改名后所有板块（与鱼 / 聊天室 / 小游戏）
+   * 下次进入就跟着变。文件是 Android 壳写在 filesDir 下的 local-admin.txt。 */
+  if (p === '/api/settings/account') {
+    if (!guardAdmin(req, res)) return;
+    if (req.method === 'POST') {
+      const b = await readBody(req);
+      const name = String(b.name == null ? '' : b.name).replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 24);
+      if (!name) return json(res, { ok: false, error: '账号名不能为空' });
+      try {
+        fs.writeFileSync(LOCAL_ADMIN_FILE, name, 'utf8');
+      } catch (e) {
+        return json(res, { ok: false, error: '写入账号名失败：' + e.message });
+      }
+      return json(res, { ok: true, name: name });
+    }
+    return json(res, { ok: true, name: localAdminName() });
+  }
 
   /* ---------- 页面 ---------- */
   if (p === '/' || p === '/index.html') return serveStatic(res, 'index.html');
@@ -1190,6 +1211,7 @@ const server = http.createServer(safe(async (req, res) => {
   if (p === '/yu' || p === '/yu.html') return serveStatic(res, 'yu.html');
   if (p === '/lingxi' || p === '/lingxi/index.html') return serveStatic(res, path.join('lingxi', 'index.html'));
   if (p === '/soup' || p === '/soup/index.html') return serveStatic(res, path.join('soup', 'index.html'));
+  if (p === '/guess' || p === '/guess/index.html') return serveStatic(res, path.join('guess', 'index.html'));
   if (p === '/survivor' || p === '/survivor/index.html') return serveStatic(res, path.join('survivor', 'index.html'));
 
   /* ---------- 背景音乐：单独给长缓存 ----------
@@ -1237,6 +1259,9 @@ const server = http.createServer(safe(async (req, res) => {
 
   /* ---------- 「海龟汤」API ---------- */
   if (p.startsWith('/api/soup/')) return SOUP.api(req, res, u, p);
+
+  /* ---------- 「猜词」API：写词 / 提问 / 回答 / 猜词 / 判定 / 加赛 / SSE ---------- */
+  if (p.startsWith('/api/guess/')) return GUESS.api(req, res, u, p);
 
   /* ---------- 「并肩割草」API：/room/* 要先于通用前缀 ---------- */
   if (p.startsWith('/api/survivor/room/')) return SURVIVOR_ROOM.api(req, res, u, p);
@@ -2208,7 +2233,7 @@ server.listen(PORT, HOST, () => {
   console.log(`     本机：http://localhost:${PORT}`);
   console.log(`     手机/公网：http://<服务器IP>:${PORT}`);
   console.log(`     首页 /   ·  万象牌 /game   ·  五子棋 /gomoku   ·  聊天室 /chat`);
-  console.log(`     与鱼 /yu  ·  心有灵犀 /lingxi`);
+  console.log(`     与鱼 /yu  ·  心有灵犀 /lingxi  ·  海龟汤 /soup  ·  猜词 /guess`);
   console.log(`     心有灵犀联机：/lingxi 点「🌐 联机」，接口 /api/lx/*`);
   console.log(`     上传图片：单文件最大 ${Math.round(MAX_UPLOAD / 1048576)}MB，存在 ${UPLOADS}`);
   if (DEEPSEEK_KEY) {

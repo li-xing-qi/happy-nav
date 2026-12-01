@@ -466,12 +466,11 @@ header{flex:0 0 auto;display:flex;align-items:center;gap:10px;padding:11px 16px;
       <div class="avatar-grid" id="avatarGrid"></div>
       <div class="ov-row"><button class="chip" id="uploadAv">＋ 上传图片当头像</button><span style="font-size:11px;color:var(--ink3)" id="avNow">当前：🐟</span></div>
     </div>
-    <div class="ov-sec"><label>昵称</label><div class="ov-row"><input type="text" id="pName" maxlength="12" placeholder="最多 12 个字"></div></div>
     <div class="ov-sec"><label>我的气泡颜色</label><div class="chips" id="bubChips"></div></div>
     <div class="ov-sec"><label>字号</label><div class="chips" id="fontChips">
       <button class="chip" data-f="-1">小</button><button class="chip" data-f="0">标准</button><button class="chip" data-f="1">大</button>
     </div></div>
-    <p class="ov-note">昵称、头像、气泡和字号会同步给对方；背景在「外观」里，只保存在这台设备。</p>
+    <p class="ov-note">名字直接跟随你的登录账号（想改显示名请到「我的账号」改账号名）；头像、气泡和字号会同步给对方；背景在「外观」里，只保存在这台设备。</p>
   </section>
 
   <!-- ===== tab 2 · 外观 ===== -->
@@ -1177,7 +1176,6 @@ var SET_BTN={profile:'保存',look:'完成',voice:'保存',music:'完成'};
 var TTS={apiStyle:'breeze',voices:{breeze:[],mimo:[]},picked:{breeze:'',openai:''}};
 
 function profilePaneFill(){
-  $('pName').value=PROFILE.name||'';
   var g=$('avatarGrid');
   g.innerHTML=AVATARS.map(function(a){return '<button data-av="'+esc(a)+'" aria-pressed="'+(a===PROFILE.avatar?'true':'false')+'">'+a+'</button>';}).join('');
   g.querySelectorAll('button').forEach(function(b){b.onclick=function(){
@@ -1304,7 +1302,7 @@ function closeSetup(){
 }
 /** 资料 tab 的提交：原 pDone 那段逻辑原样保留，只是从「完成」按钮挪到按 tab 分发的保存里 */
 async function saveProfile(){
-  PROFILE.name=$('pName').value.trim().slice(0,12)||'小鱼';
+  /* 名字只读账号：这里不再从输入框取值，避免与账号名不一致 */
   save('yu_profile',PROFILE);paintMe();
   try{await fetch('/api/yu/profile',{method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify({code:CODE,pid:PID,name:PROFILE.name,avatar:PROFILE.avatar,bubble:PROFILE.bubble,fontSize:PROFILE.fontSize})});}catch(e){}

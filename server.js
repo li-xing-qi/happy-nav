@@ -6,7 +6,9 @@
      /yu        与鱼（加强版聊天室：文件 / 语音 / 图片 / 表情包 / 颜文字 / 资料）
      /lingxi    心有灵犀（同屏双人默契游戏）
      /gomoku    五子棋
+     /guess     猜词（双人轮流提问 / 猜词，先猜中者胜，可加赛）
      /api/lx/*  心有灵犀联机房间（同屏模式仍走页面本地逻辑，不经过这里）
+     /api/guess/* 猜词联机房间（词 / 回合 / 问答 / 判定 / SSE / 聊天）
    零依赖：只用 Node 自带模块（http/fs/path/crypto），2核2G 的小机器也能跑
    启动：node server.js      访问：http://你的IP:3000
    ============================================================ */
@@ -141,6 +143,9 @@ const LX = require('./lx.js')({ DATA, json, readBody, normCode });
 /* 「海龟汤」联机：主持人 + 多参与者；题库与判定协议见 soup-content.js */
 const SOUP = require('./soup.js')({ DATA, json, readBody, normCode, AUTH });
 
+/* 「猜词」联机：两人各写一个词，轮流提问 / 猜词；独立房间服务 */
+const GUESS = require('./guess.js')({ DATA, json, readBody, normCode, AUTH });
+
 /* 「并肩割草」：AI 驾驶适配层（游戏本体在 public/survivor/，不改其源码） */
 const SURVIVOR = require('./survivor.js')({ DATA, json, readBody });
 
@@ -198,10 +203,25 @@ setInterval(() => {
 
 /* ================= deepseek 接入（AI 标签用，可选） ================= */
 /* 变量名统一：对外文档与 .env.example 用 LLM_*，同时兼容历史 DEEPSEEK_* 写法。
-   两种都支持是为了老部署升级时不用改配置，新用户按文档填 LLM_* 即可生效。 */
-const DEEPSEEK_BASE = (process.env.LLM_BASE_URL || process.env.DEEPSEEK_BASE_URL || 'http://localhost:11434/v1').replace(/\/+$/, '');
-const DEEPSEEK_KEY = process.env.LLM_API_KEY || process.env.DEEPSEEK_API_KEY || '';
-const DEEPSEEK_MODEL = process.env.LLM_MODEL || process.env.DEEPSEEK_MODEL || 'deepseek-r1:7b';
+   两种都支持是为了老部署升级时不用改配置，新用户按文档填 LLM_* 即可生效。
+   2026-12-01：新增「管理后台 / 首页设置」在手机上改 key 的能力。
+   优先级：环境变量 > data/settings.json > 默认值。
+   环境变量一旦给了值就以它为准（防止误在页面里改掉运维配置）；
+   没给环境变量时，页面写入 settings.json 并热更新内存，无需重启。 */
+const LLM_SETTINGS_FILE = path.join(DATA, 'settings.json');
+function readLlmSettings() {
+  try {
+    const o = JSON.parse(fs.readFileSync(LLM_SETTINGS_FILE, 'utf8'));
+    return o && typeof o === 'object' ? o : {};
+  } catch (e) { return {}; }
+}
+const ENV_LLM_BASE = !!(process.env.LLM_BASE_URL || process.env.DEEPSEEK_BASE_URL);
+const ENV_LLM_KEY = !!(process.env.LLM_API_KEY || process.env.DEEPSEEK_API_KEY);
+const ENV_LLM_MODEL = !!(process.env.LLM_MODEL || process.env.DEEPSEEK_MODEL);
+let DEEPSEEK_BASE = (process.env.LLM_BASE_URL || process.env.DEEPSEEK_BASE_URL
+  || readLlmSettings().llmBase || 'http://localhost:11434/v1').replace(/\/+$/, '');
+let DEEPSEEK_KEY = process.env.LLM_API_KEY || process.env.DEEPSEEK_API_KEY || readLlmSettings().llmKey || '';
+let DEEPSEEK_MODEL = process.env.LLM_MODEL || process.env.DEEPSEEK_MODEL || readLlmSettings().llmModel || 'deepseek-r1:7b';
 const DEEPSEEK_FORMAT = (process.env.LLM_FORMAT || process.env.DEEPSEEK_FORMAT || 'auto').toLowerCase();
 const DEEPSEEK_TEMP = Number(process.env.LLM_TEMP || process.env.DEEPSEEK_TEMP || 0.7);
 const SYSTEM_PROMPT = process.env.SYSTEM_PROMPT || '你是一个友善、聪明的聊天助手，请用简体中文自然地交流。';
@@ -757,8 +777,68 @@ function resolveFormat() {
   if (DEEPSEEK_BASE.includes('11434') || DEEPSEEK_BASE.includes('/api')) return 'ollama';
   return 'openai';
 }
-const FMT = resolveFormat();
+let FMT = resolveFormat();
 const chatURL = () => FMT === 'ollama' ? DEEPSEEK_BASE.replace(/\/v1$/, '') + '/api/chat' : DEEPSEEK_BASE + '/chat/completions';
+
+/* 页面里保存 AI 配置后热更新内存；环境变量优先，不会被页面覆盖 */
+function reloadLlmConfig() {
+  const c = readLlmSettings();
+  if (!ENV_LLM_BASE) DEEPSEEK_BASE = String(c.llmBase || 'http://localhost:11434/v1').replace(/\/+$/, '');
+  if (!ENV_LLM_KEY) DEEPSEEK_KEY = String(c.llmKey || '');
+  if (!ENV_LLM_MODEL) DEEPSEEK_MODEL = String(c.llmModel || 'deepseek-r1:7b');
+  FMT = resolveFormat();
+}
+
+/* 测试 LLM 连接：发一条 max_tokens 8 的最小请求，10 秒超时。
+ * 返回 { ok, ms, model } 或 { ok:false, error, status? }，供设置页原样显示。 */
+async function testLlmConnection() {
+  if (!DEEPSEEK_KEY) return { ok: false, error: '还没填 key' };
+  const started = Date.now();
+  const isOllama = FMT === 'ollama';
+  let target;
+  try {
+    target = new URL(isOllama ? (DEEPSEEK_BASE.replace(/\/v1$/, '') + '/api/chat') : (DEEPSEEK_BASE + '/chat/completions'));
+  } catch (e) { return { ok: false, error: '接口地址不合法：' + DEEPSEEK_BASE }; }
+  const payload = isOllama
+    ? { model: DEEPSEEK_MODEL || 'deepseek-chat', messages: [{ role: 'user', content: 'ping' }], stream: false, options: { num_predict: 8 } }
+    : { model: DEEPSEEK_MODEL || 'deepseek-chat', messages: [{ role: 'user', content: 'ping' }], stream: false, max_tokens: 8 };
+  const body = JSON.stringify(payload);
+  const lib = target.protocol === 'https:' ? https : http;
+  return await new Promise((resolve) => {
+    let done = false;
+    const finish = (v) => { if (!done) { done = true; resolve(v); } };
+    const req2 = lib.request({
+      method: 'POST',
+      hostname: target.hostname,
+      port: target.port || (target.protocol === 'https:' ? 443 : 80),
+      path: target.pathname + target.search,
+      headers: {
+        'Content-Type': 'application/json',
+        'Content-Length': Buffer.byteLength(body),
+        'Authorization': 'Bearer ' + DEEPSEEK_KEY,
+      },
+      timeout: 10000,
+    }, upstream => {
+      let data = '';
+      upstream.on('data', c => { data += c; if (data.length > 512 * 1024) req2.destroy(); });
+      upstream.on('end', () => {
+        let j = null;
+        try { j = JSON.parse(data); } catch (e) {}
+        const ms = Date.now() - started;
+        if (upstream.statusCode >= 400) {
+          const msg = (j && j.error && (j.error.message || j.error.code)) || ('HTTP ' + upstream.statusCode);
+          return finish({ ok: false, error: String(msg).slice(0, 200), status: upstream.statusCode, ms });
+        }
+        if (!j) return finish({ ok: false, error: '返回的不是 JSON：' + data.slice(0, 120), ms });
+        finish({ ok: true, model: (j.model || DEEPSEEK_MODEL), ms });
+      });
+    });
+    req2.on('timeout', () => { req2.destroy(new Error('超时 10 秒')); });
+    req2.on('error', (e) => finish({ ok: false, error: String((e && e.message) || e), ms: Date.now() - started }));
+    req2.write(body);
+    req2.end();
+  });
+}
 
 /* ================= 通用工具 ================= */
 function safe(fn) {
@@ -1171,6 +1251,7 @@ const PAGE_PATHS = new Set([
   '/lingxi', '/lingxi/', '/lingxi/index.html',
   '/survivor', '/survivor/', '/survivor/index.html',
   '/soup', '/soup/', '/soup/index.html',
+  '/guess', '/guess/', '/guess/index.html',
   '/account', '/account.html',
   '/admin', '/admin.html'
 ]);
@@ -1185,7 +1266,7 @@ const LOCAL_SERVICE_API = [
   '/api/yu/', '/api/room/', '/api/go/', '/api/lx/',
   '/api/action', '/api/join', '/api/act', '/api/state',
   '/api/restart', '/api/stream', '/api/chat', '/api/mood', '/api/codex',
-  '/api/survivor/', '/api/soup/'
+  '/api/survivor/', '/api/soup/', '/api/guess/'
 ];
 function isTrustedLocalApi(req, p) {
   if (!isLocalReq(req)) return false;
@@ -1206,7 +1287,8 @@ const LOCK_PAGE_MAP = new Map([
   ['/game', 'wanxiang'], ['/game/index.html', 'wanxiang'],
   ['/lingxi', 'lingxi'], ['/lingxi/index.html', 'lingxi'],
   ['/survivor', 'survivor'], ['/survivor/index.html', 'survivor'],
-  ['/soup', 'soup'], ['/soup/index.html', 'soup']
+  ['/soup', 'soup'], ['/soup/index.html', 'soup'],
+  ['/guess', 'guess'], ['/guess/index.html', 'guess']
 ]);
 const LOCK_API_MAP = [
   ['/api/yu/', 'yu'],
@@ -1217,7 +1299,8 @@ const LOCK_API_MAP = [
   ['/api/state', 'wanxiang'], ['/api/restart', 'wanxiang'], ['/api/stream', 'wanxiang'],
   ['/api/codex', 'wanxiang'],
   ['/api/survivor/', 'survivor'],
-  ['/api/soup/', 'soup']
+  ['/api/soup/', 'soup'],
+  ['/api/guess/', 'guess']
 ];
 function lockNeedOf(p) {
   const pageKey = LOCK_PAGE_MAP.get(p);
@@ -1247,7 +1330,8 @@ const PERM_PAGE_MAP = new Map([
   ['/lingxi', 'games'], ['/lingxi/index.html', 'games'],
   /* 2026-11-28 新增小游戏：games 开关统一管 */
   ['/survivor', 'games'], ['/survivor/index.html', 'games'],
-  ['/soup', 'games'], ['/soup/index.html', 'games']
+  ['/soup', 'games'], ['/soup/index.html', 'games'],
+  ['/guess', 'games'], ['/guess/index.html', 'games']
 ]);
 const PERM_API_MAP = [
   ['/api/yu/', 'yu'],
@@ -1257,7 +1341,8 @@ const PERM_API_MAP = [
   ['/api/action', 'games'], ['/api/join', 'games'], ['/api/act', 'games'],
   ['/api/state', 'games'], ['/api/restart', 'games'], ['/api/stream', 'games'],
   ['/api/chat', 'chat'], ['/api/codex', 'games'],
-  ['/api/survivor/', 'games'], ['/api/soup/', 'games']
+  ['/api/survivor/', 'games'], ['/api/soup/', 'games'],
+  ['/api/guess/', 'games']
 ];
 function permNeedOf(p) {
   const pageKey = PERM_PAGE_MAP.get(p);
@@ -1340,6 +1425,7 @@ const server = http.createServer(safe(async (req, res) => {
   }
   if (p === '/lingxi' || p === '/lingxi/index.html') return serveStatic(res, path.join('lingxi', 'index.html'));
   if (p === '/soup' || p === '/soup/index.html') return serveStatic(res, path.join('soup', 'index.html'));
+  if (p === '/guess' || p === '/guess/index.html') return serveStatic(res, path.join('guess', 'index.html'));
   if (p === '/survivor' || p === '/survivor/index.html') return serveStatic(res, path.join('survivor', 'index.html'));
 
   /* ---------- 背景音乐：单独给长缓存 ----------
@@ -1431,6 +1517,9 @@ const server = http.createServer(safe(async (req, res) => {
   /* ---------- 「海龟汤」联机 API：房间 / 问答 / 猜底 / 提示 / SSE ---------- */
   if (p.startsWith('/api/soup/')) return SOUP.api(req, res, u, p);
 
+  /* ---------- 「猜词」联机 API：写词 / 提问 / 回答 / 猜词 / 判定 / 加赛 / SSE ---------- */
+  if (p.startsWith('/api/guess/')) return GUESS.api(req, res, u, p);
+
   /* ---------- 「并肩割草」联机房间 API：房间 / 画面 / 输入 / 聊天 ---------- */
   if (p.startsWith('/api/survivor/room/')) return SURVIVOR_ROOM.api(req, res, u, p);
 
@@ -1441,6 +1530,43 @@ const server = http.createServer(safe(async (req, res) => {
    * 只显示档位词 + 心情 + 今天的账，不返回分数。
    * 读不到文件也返回 200 + {ok:false}，页面自己退回「还没见过」。 */
   if (p === '/api/mood') return json(res, moodSnapshot());
+
+  /* ---------- AI 设置：接口地址 / 模型 / Key（服务器版也能在手机上改） ----------
+   * 只有管理员能读写；GET 只回后四位，POST 写 data/settings.json 并热更新。
+   * 环境变量里给过的项优先，页面改不动（避免误改运维配置）。 */
+  if (p === '/api/settings/llm') {
+    if (!AUTH.isAdminReq(req)) return send(res, 403, JSON.stringify({ error: '需要管理员权限' }), 'application/json; charset=utf-8');
+    if (req.method === 'POST') {
+      const b = await readBody(req);
+      const c = readLlmSettings();
+      if (typeof b.llmBase === 'string' && b.llmBase.trim()) c.llmBase = b.llmBase.trim().replace(/\/+$/, '');
+      if (b.clearKey === true) c.llmKey = '';
+      else if (typeof b.llmKey === 'string' && b.llmKey.trim()) c.llmKey = b.llmKey.trim();
+      if (typeof b.llmModel === 'string' && b.llmModel.trim()) c.llmModel = b.llmModel.trim();
+      const tmp = LLM_SETTINGS_FILE + '.tmp-' + process.pid;
+      try {
+        fs.writeFileSync(tmp, JSON.stringify(c, null, 2), { mode: 0o600 });
+        fs.renameSync(tmp, LLM_SETTINGS_FILE);
+      } catch (e) {
+        try { fs.unlinkSync(tmp); } catch (_) {}
+        return json(res, { ok: false, error: '写入配置失败：' + e.message });
+      }
+      reloadLlmConfig();
+      return json(res, {
+        ok: true, llmBase: DEEPSEEK_BASE, llmModel: DEEPSEEK_MODEL,
+        hasKey: !!DEEPSEEK_KEY, keyTail: DEEPSEEK_KEY ? DEEPSEEK_KEY.slice(-4) : ''
+      });
+    }
+    return json(res, {
+      ok: true, llmBase: DEEPSEEK_BASE, llmModel: DEEPSEEK_MODEL,
+      hasKey: !!DEEPSEEK_KEY, keyTail: DEEPSEEK_KEY ? DEEPSEEK_KEY.slice(-4) : ''
+    });
+  }
+  if (p === '/api/settings/llm/test') {
+    if (!AUTH.isAdminReq(req)) return send(res, 403, JSON.stringify({ error: '需要管理员权限' }), 'application/json; charset=utf-8');
+    if (req.method !== 'POST') return json(res, { ok: false, error: '只支持 POST' });
+    return json(res, await testLlmConnection());
+  }
 
   /* 设置面板：TTS 的 key / 模型。
    * GET 只回掩码，POST 才写盘；空 key = 不改（防止只改模型时把 key 抹掉）。 */
@@ -2285,11 +2411,12 @@ server.listen(PORT, HOST, () => {
   console.log(`     心有灵犀联机：/lingxi 点「🌐 联机」，接口 /api/lx/*`);
   console.log(`     并肩割草：/survivor（AI 适配器 /api/survivor/*，联机 /api/survivor/room/*）`);
   console.log(`     海龟汤：/soup（主持人 + 多参与者，接口 /api/soup/*）`);
+  console.log(`     猜词：/guess（两人轮流提问 / 猜词，接口 /api/guess/*）`);
   console.log(`     上传图片：单文件最大 ${Math.round(MAX_UPLOAD / 1048576)}MB，存在 ${UPLOADS}`);
   if (DEEPSEEK_KEY) {
     console.log(`     AI 助手：${FMT} 格式，模型 ${DEEPSEEK_MODEL}（已读取到密钥）`);
   } else {
-    console.log('     AI 助手：未配置（在 .env 里填 LLM_BASE_URL / LLM_API_KEY / LLM_MODEL 后重启即可启用）');
+    console.log('     AI 助手：未配置（用管理员登录后到「设置 → AI 设置」填 Key 即可，无需重启；也可在 .env 里配）');
   }
   console.log(`     记得在云服务器安全组放行 ${PORT} 端口\n`);
 });

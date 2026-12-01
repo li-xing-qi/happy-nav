@@ -40,7 +40,7 @@
       <div class="hint">批量操作只针对普通账号；管理员账号不会被勾选，全选时也会自动排除，服务端同样会跳过。单个账号仍可在右侧「管理此账号」里单独操作。</div>
 
       <table class="tbl">
-        <thead><tr><th class="chk-cell"><input type="checkbox" id="allchk" aria-label="全选普通账号"></th><th>ID</th><th>昵称</th><th>身份</th><th>状态</th><th>最后登录</th><th>操作</th></tr></thead>
+        <thead><tr><th class="chk-cell"><input type="checkbox" id="allchk" aria-label="全选普通账号"></th><th>ID</th><th>账号名</th><th>身份</th><th>状态</th><th>最后登录</th><th>操作</th></tr></thead>
         <tbody id="rows"><tr><td colspan="7" class="muted" style="padding:16px 6px">正在读取…</td></tr></tbody>
       </table>
       <div class="hint" style="margin-top:14px">切到别人的账号后，想回到管理员就退出登录、再用管理员 ID 登录。</div>
@@ -52,12 +52,12 @@
   <div class="tabpane hidden" data-pane="generate">
     <div class="card">
       <h1>生成账号</h1>
-      <p class="lead">管理员直接开号不需要许可凭证；玩家自助注册必须使用下面的许可凭证。新账号创建后即可用昵称或 ID 登录。</p>
+      <p class="lead">管理员直接开号不需要许可凭证；玩家自助注册必须使用下面的许可凭证。新账号创建后即可用账号名或 ID 登录。</p>
 
       <div class="row" style="margin-top:18px;align-items:flex-end;gap:10px">
         <div style="flex:1 1 160px">
-          <label class="f" for="nname" style="margin-top:0">新账号昵称</label>
-          <input class="f" id="nname" maxlength="16" placeholder="昵称">
+          <label class="f" for="nname" style="margin-top:0">新账号名（显示名）</label>
+          <input class="f" id="nname" maxlength="16" placeholder="账号名">
         </div>
         <div style="flex:1 1 160px">
           <label class="f" for="npass" style="margin-top:0">密码</label>
@@ -146,7 +146,6 @@
   }
   function msg(el,t,bad){var e=$(el);e.textContent=t;e.className='msg'+(bad?' bad':'');}
   function pmsg(row,t,bad){var e=row.querySelector('[data-pmsg]');if(!e)return;e.textContent=t;e.className='pmsg'+(bad?' bad':'');}
-  function isAdminUser(u){return !!(u.isAdmin||String(u.uid)===ADMIN_UID);}
 
   async function call(path,body){
     var opt={credentials:'same-origin',headers:{'Content-Type':'application/json'}};
@@ -367,7 +366,7 @@
         '<td data-l="选择" class="chk-cell"><input type="checkbox" class="rowchk" data-uid="'+esc(u.uid)+'"'+
           (admin?' disabled title="管理员账号不参与批量操作"':'')+' aria-label="选择 '+esc(u.name)+'"></td>'+
         '<td data-l="ID" class="mono-cell">'+esc(u.uid)+'</td>'+
-        '<td data-l="昵称">'+esc(u.name)+(u.uid===ME.uid?' <span class="muted">（我）</span>':'')+'</td>'+
+        '<td data-l="账号名">'+esc(u.name)+(u.uid===ME.uid?' <span class="muted">（我）</span>':'')+'</td>'+
         '<td data-l="身份">'+(admin?'<span class="tag adm">管理员</span>':'<span class="muted">普通</span>')+'</td>'+
         '<td data-l="状态">'+(u.disabled?'<span class="tag off">已停用</span>':'<span class="tag on">正常</span>')+'</td>'+
         '<td data-l="最后登录" class="muted">'+fmt(u.lastLogin)+'</td>'+
@@ -538,7 +537,7 @@
 
   $('create').onclick=async function(){
     var name=$('nname').value.trim(),pass=$('npass').value;
-    if(!name||!pass){msg('cmsg','昵称和密码都要填',1);return;}
+    if(!name||!pass){msg('cmsg','账号名和密码都要填',1);return;}
     $('create').disabled=true;
     var r=await call('/api/admin/users/create',{name:name,pass:pass});
     $('create').disabled=false;

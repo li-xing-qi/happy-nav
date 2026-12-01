@@ -6,7 +6,7 @@
 
 - 包名：`com.happynav.local`
 - 运行时：nodejs-mobile **v18.20.4**（arm64-v8a）
-- 版本：**1.4.0**（versionCode 5；页面 / 万象牌 / 与鱼 / 心有灵犀 / 海龟汤 / 并肩割草 / 四层记忆）
+- 版本：**1.5.0**（versionCode 6；页面 / 万象牌 / 与鱼 / 心有灵犀 / 海龟汤 / 猜词 / 并肩割草 / 四层记忆 / 语音消息）
 - 与 `clients/android/`（套壳指向线上服务器的版本）**完全独立**：这个是把服务端
   整套搬进手机跑。
 
@@ -39,6 +39,7 @@ app/
     ├─ lx.js                      心有灵犀
     ├─ soup.js / soup-content.js  海龟汤
     ├─ survivor.js / survivor_coop.js  并肩割草（单人 / 联机）
+    ├─ guess.js                   猜词（双人轮流提问 / 猜词，可加赛）
     ├─ ai-hook.js                 自动回复 hook（接 LLM + 多场景适配器）
     ├─ edge-tts.js                语音合成
     ├─ public/                    前端页面
@@ -47,6 +48,7 @@ app/
     │   ├─ game/index.html        万象牌
     │   ├─ lingxi/index.html      心有灵犀
     │   ├─ soup/index.html        海龟汤
+    │   ├─ guess/index.html       猜词
     │   ├─ survivor/             并肩割草（src/ 源码、data/ 配置、vendor/ 三方库；src/mobile.js 手机竖屏）
     │   └─ music/manifest.json    曲目清单（★mp3 不入库）
     └─ workspace/
@@ -133,7 +135,7 @@ cd clients/android-local
 bash build.sh
 ```
 
-产物：`build/happy-nav-local-1.4.apk`（含 libnode.so 约 115MB）。
+产物：`build/happy-nav-local-1.5.apk`（含 libnode.so 约 115MB）。
 
 自签名说明：`build.sh` 顶部的 `KS_PASS` / `KS_ALIAS` 与 `build/happynav.keystore`
 是**示例口令、别名与调试用 keystore，不是真实凭据，也不随仓库发布**（`build/`
@@ -141,21 +143,25 @@ bash build.sh
 keystore**；这里的产物只适合自己装机，不要拿去上架。
 
 ```bash
-adb install -r build/happy-nav-local-1.4.apk
+adb install -r build/happy-nav-local-1.5.apk
 adb shell am start -n com.happynav.local/.MainActivity
 adb logcat -s NodeSpike NodeJS      # 看 Node 启动日志
 ```
 
 ## 第一次使用
 
-1. 打开 App，第一次会弹窗让你**给自己起个名字**（作为本机默认管理员，例如「小鱼」）。
-   这个名字会存在 `filesDir/local-admin.txt`，之后启动不再询问，昵称等默认值直接用它。
-2. 等顶部状态从「Node 启动中…」变成「已连接 127.0.0.1:3000」。
-3. 点右上角「设置」→ 切到「AI 设置」页签。
-4. 填自己的大模型 key（接口默认 `https://api.deepseek.com/v1`，模型 `deepseek-chat`），
-   点「保存 AI 设置」，可以顺手点「测试连接」。
+1. 打开 App，第一次会弹窗让你**设置账号名**（本机唯一显示名，例如「小鱼」）。
+   账号名存在 `filesDir/local-admin.txt`，之后启动不再询问；与鱼、聊天室、五子棋、
+   万象牌、海龟汤、猜词等板块都直接读它，页面内不再单独输入名字。
+2. 想改名字：首页「设置 → 通用 → 账号名」保存后，各板块下次进入就跟着变。
+3. 等顶部状态从「Node 启动中…」变成「已连接 127.0.0.1:3000」。
+4. 点右上角「设置」→ 切到「AI 设置」页签，填自己的大模型 key
+   （接口默认 `https://api.deepseek.com/v1`，模型 `deepseek-chat`），
+   点「保存并测试」：会自动发一条最小请求，页面直接提示 ✅ 成功或 ❌ 失败原因。
 5. **不填 key 也能用**：页面、游戏、音乐都正常，只是不会自动回复。
    留空保存**不会**覆盖已经存好的 key；要抹掉用「清除 key」。
+6. 第一次发语音 / 用麦克风时，系统会弹录音权限，允许后 WebView 才能录音；
+   `RECORD_AUDIO` / `MODIFY_AUDIO_SETTINGS` 已写进 Manifest。
 
 ## 升级数据保留
 
@@ -170,4 +176,4 @@ adb logcat -s NodeSpike NodeJS      # 看 Node 启动日志
 - 记忆是本地文件：四层记忆落在 `workspace/memory/data/*.json`，
   重装 / 清数据就没了，也不会同步到其它设备。
 - 只有 arm64-v8a：老 32 位机装不上。
-- 没有账号系统：本机版「与鱼」打开即进，不走服务器版的注册 / 登录 / 房间号那一套。
+- 没有登录系统：本机版打开即用，账号名只是本机显示名；不走服务器版的注册 / 登录 / 权限那一套。

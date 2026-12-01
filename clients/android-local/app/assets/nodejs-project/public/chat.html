@@ -176,8 +176,6 @@
     <div class="jlabel">房间号</div>
     <input class="jinput" id="roomIn" maxlength="12" placeholder="例如 7K2M9" autocomplete="off"
            autocapitalize="characters" spellcheck="false">
-    <div class="jlabel">你的昵称</div>
-    <input class="jinput" id="nameIn" maxlength="12" placeholder="随便起一个" autocomplete="off">
     <button class="jbtn" id="enterBtn">进入房间</button>
     <div class="jrow">
       <button class="jlink" id="randBtn">🎲 随机开一间</button>
@@ -321,19 +319,23 @@ async function loadEarlier() {
 }
 
 /* ---------------- 进门 ---------------- */
+/* 名字统一读本机账号名，不再让用户输入 */
+let ACCOUNT_NAME = '我';
+const accountReady = fetch('/api/auth/me', { credentials: 'same-origin' })
+  .then(r => r.json())
+  .then(me => { if (me && me.ok && me.name) ACCOUNT_NAME = String(me.name).slice(0, 12); })
+  .catch(() => {});
 const qs = new URLSearchParams(location.search);
 $('roomIn').value = (qs.get('room') || '').toUpperCase();
-$('nameIn').value = localStorage.getItem('wx_name') || '';
 
 $('roomIn').addEventListener('input', e => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, ''); });
-$('roomIn').addEventListener('keydown', e => { if (e.key === 'Enter') $('nameIn').focus(); });
-$('nameIn').addEventListener('keydown', e => { if (e.key === 'Enter') enterRoom(); });
+$('roomIn').addEventListener('keydown', e => { if (e.key === 'Enter') enterRoom(); });
 $('randBtn').addEventListener('click', () => {
   const s = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   let c = '';
   for (let i = 0; i < 5; i++) c += s[Math.floor(Math.random() * s.length)];
   $('roomIn').value = c;
-  $('nameIn').focus();
+  $('roomIn').focus();
 });
 $('enterBtn').addEventListener('click', enterRoom);
 
@@ -345,7 +347,8 @@ function joinMsg(t, ok) {
 
 async function enterRoom() {
   const code = $('roomIn').value.trim().toUpperCase();
-  const name = $('nameIn').value.trim() || '我';
+  await accountReady;
+  const name = ACCOUNT_NAME || '我';
   if (!code) return joinMsg('先填个房间号，或者点「随机开一间」');
   $('enterBtn').disabled = true;
   joinMsg('正在连接…', true);
@@ -664,8 +667,7 @@ document.addEventListener('drop', e => {
 loadMood();
 setInterval(loadMood, 60000);
 
-if (qs.get('room') && $('nameIn').value) enterRoom();
-else if (qs.get('room')) $('nameIn').focus();
+if (qs.get('room')) enterRoom();
 else $('roomIn').focus();
 window.addEventListener('beforeunload', () => { if (es) try { es.close(); } catch (e) {} });
 </script>

@@ -288,10 +288,6 @@
       <input id="roomIn" class="jinput" maxlength="12" placeholder="例如 SOUP01" autocomplete="off" spellcheck="false">
     </div>
     <div class="field">
-      <label>你的名字</label>
-      <input id="nameIn" class="jinput" maxlength="12" placeholder="留空就叫「我」" autocomplete="off">
-    </div>
-    <div class="field">
       <label>开局安排</label>
       <div class="arrange" id="arrange">
         <button type="button" data-arr="hostSolo" class="on">我主持 · 不带鱼<small>你知道汤底，回答大家的提问</small></button>
@@ -443,14 +439,18 @@
   }
 
   /* ---------------- 进门 ---------------- */
+  /* 名字统一读账号名；要改显示名请到「我的账号」改账号名 */
+  var ACCOUNT_NAME = '我';
+  var accountReady = fetch('/api/auth/me', { credentials: 'same-origin' })
+    .then(function (r) { return r.json(); })
+    .then(function (me) { if (me && me.ok && me.name) ACCOUNT_NAME = String(me.name).slice(0, 12); })
+    .catch(function () {});
   var qs = new URLSearchParams(location.search);
   $('roomIn').value = (qs.get('room') || '').toUpperCase();
-  $('nameIn').value = localStorage.getItem('soup_name') || '';
   $('roomIn').addEventListener('input', function (e) {
     e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, '');
   });
-  $('roomIn').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('nameIn').focus(); });
-  $('nameIn').addEventListener('keydown', function (e) { if (e.key === 'Enter') enterRoom(); });
+  $('roomIn').addEventListener('keydown', function (e) { if (e.key === 'Enter') enterRoom(); });
 
   function setArrangement(name) {
     if (!ARRANGEMENTS[name]) name = 'hostSolo';
@@ -473,12 +473,13 @@
     var s = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', c = '';
     for (var i = 0; i < 5; i++) c += s[Math.floor(Math.random() * s.length)];
     $('roomIn').value = c;
-    $('nameIn').focus();
+    $('roomIn').focus();
   };
 
-  function enterRoom() {
+  async function enterRoom() {
     var code = $('roomIn').value.trim().toUpperCase();
-    var name = $('nameIn').value.trim() || '我';
+    await accountReady;
+    var name = ACCOUNT_NAME || '我';
     if (!code) return jmsg('先填个房间号，或者点「随机开一间」');
     var arr = ARRANGEMENTS[arrangement] || ARRANGEMENTS.hostSolo;
     $('enterBtn').disabled = true;
@@ -491,7 +492,6 @@
       $('enterBtn').disabled = false;
       if (!r || r.error) return jmsg((r && r.error) || '进不去，检查一下网络');
       CODE = r.state.code;
-      localStorage.setItem('soup_name', name);
       history.replaceState(null, '', '/soup?room=' + encodeURIComponent(CODE));
       $('join').classList.add('hidden');
       $('room').classList.remove('hidden');
@@ -525,7 +525,7 @@
         b.onclick = function () {
           $('roomIn').value = b.getAttribute('data-room');
           setArrangement('join');
-          $('nameIn').focus();
+          $('roomIn').focus();
         };
       });
     }).catch(function () {});

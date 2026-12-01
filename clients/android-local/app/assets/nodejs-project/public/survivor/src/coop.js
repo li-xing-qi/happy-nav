@@ -27,7 +27,7 @@
   var S = {
     joined: false,
     code: '',
-    name: localStorage.getItem('sv_name') || '',
+    name: '',
     seat: -1,
     isHost: false,
     hostPid: '',
@@ -39,6 +39,11 @@
     joinedAt: 0,
   };
   var es = null;
+  /* 名字统一读本机账号名，不再让用户输入 */
+  fetch('/api/auth/me', { credentials: 'same-origin' })
+    .then(function (r) { return r.json(); })
+    .then(function (me) { if (me && me.ok && me.name) S.name = String(me.name).slice(0, 12); })
+    .catch(function () {});
   var seenChat = 0;
   var host = { streamTimer: null, posting: false, tick: 0, capQ: 0.55, capLast: 0, capW: 0, capH: 0 };
   var guest = {
@@ -336,8 +341,7 @@
         <p>各自用设备打开本页。一个人开房跑游戏，另一个人输入同一个房间号加入，画面和操作会同步。</p>
         <label>房间号</label>
         <input id="coopCode" maxlength="12" placeholder="例如 FISH01" autocomplete="off">
-        <label>你的昵称</label>
-        <input id="coopName" maxlength="12" placeholder="玩家" autocomplete="off">
+        <p class="hint" style="margin-top:8px">名字直接跟随本机账号名。</p>
         <label>小鱼</label>
         <div class="seg" id="coopFishSeg">
           <button type="button" data-fish="0" class="on">不加入</button>
@@ -414,7 +418,6 @@
   function openModal() {
     if (!modalEl) return;
     $('coopCode').value = S.code || localStorage.getItem('sv_code') || '';
-    $('coopName').value = S.name || '';
     $('coopErr').textContent = '';
     syncFishSeg();
     modalEl.style.display = 'flex';
@@ -464,7 +467,7 @@
   /* ================= 进入 / 离开 ================= */
   function enter(asHost) {
     var code = String($('coopCode').value || '').trim().toUpperCase();
-    var name = String($('coopName').value || '').trim() || '玩家';
+    var name = String(S.name || '').trim() || '玩家';
     if (!/^[A-Za-z0-9_-]{1,12}$/.test(code)) {
       $('coopErr').textContent = '房间号只能是 1–12 位字母、数字、下划线或横杠';
       return;

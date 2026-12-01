@@ -86,7 +86,8 @@ const LOCK_MODULES = [
   { key: 'lingxi', name: '心有灵犀' },
   { key: 'wanxiang', name: '万象牌' },
   { key: 'survivor', name: '并肩割草' },
-  { key: 'soup', name: '海龟汤' }
+  { key: 'soup', name: '海龟汤' },
+  { key: 'guess', name: '猜词' }
 ];
 const LOCK_LABEL = {};
 const LOCK_KEYS = new Set();

@@ -249,6 +249,20 @@
   .vol{margin-top:12px;display:flex;align-items:center;gap:10px;}
   .vol input[type=range]{flex:1 1 auto;min-width:0;height:20px;accent-color:#141414;}
   .vol span{font-size:12px;color:#6a6a6a;font-variant-numeric:tabular-nums;min-width:38px;text-align:right;}
+  /* ---- AI 设置：接口 / 模型 / Key（服务器版在手机上改） ---- */
+  .aifield{margin-top:10px;display:flex;}
+  .aifield input{width:100%;min-width:0;padding:9px 11px;border:1px solid #e6e6e6;border-radius:9px;
+    background:#fff;color:#141414;font:inherit;font-size:13px;}
+  .aifield input:focus{border-color:#141414;outline:none;}
+  .aistate{display:inline-block;margin-top:10px;font-size:11px;padding:2px 9px;border-radius:99px;
+    border:1px solid #e6e6e6;color:#8a8a8a;}
+  .aistate.on{color:#141414;border-color:#141414;font-weight:600;}
+  .aistate.warn{color:#b23a2f;border-color:#e8c9c5;}
+  .aiactions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;}
+  .aisave{padding:9px 18px;border:1px solid #141414;border-radius:99px;background:#141414;
+    color:#fff;font-size:12.5px;font-weight:600;}
+  .aisave:disabled{opacity:.55;}
+  .aisave.ghost{background:#fff;color:#141414;border-color:#d8d8d8;}
   .phint{margin-top:12px;flex:0 0 auto;font-size:11px;line-height:1.7;color:#9a9a9a;}
   .pdone{margin-top:14px;width:100%;flex:0 0 auto;padding:11px;border:none;border-radius:10px;background:#141414;color:#fff;
     font-size:13.5px;font-weight:600;letter-spacing:.05em;}
@@ -385,6 +399,7 @@
     <button type="button" data-pane="general" role="tab" aria-selected="true">通用</button>
     <button type="button" data-pane="sound" role="tab" aria-selected="false">声音</button>
     <button type="button" data-pane="music" role="tab" aria-selected="false">音乐</button>
+    <button type="button" data-pane="ai" role="tab" aria-selected="false" id="tabAI" hidden>AI 设置</button>
     <button type="button" data-pane="shell" role="tab" aria-selected="false" id="tabShell">手机壳</button>
   </div>
   <div class="pbody">
@@ -453,6 +468,24 @@
         <div class="rlabel">曲目<small>点一首直接试听</small></div>
         <div class="tlist" id="trackList"><div class="empty">加载中…</div></div>
       </div>
+    </section>
+
+    <!-- ===== AI 设置（仅管理员）：接口地址 / 模型 / Key，存服务器 data/settings.json ===== -->
+    <section class="set-pane hidden" id="paneAI" role="tabpanel" aria-label="AI 设置">
+      <div class="row">
+        <div class="rlabel">机器人（LLM）<small>配好 Key 她才会说话；Key 只存在服务器上，页面只显示后四位</small></div>
+        <span class="aistate" id="llmState">未配置</span>
+        <div class="aifield"><input type="text" id="llmBase" placeholder="https://api.deepseek.com/v1" autocomplete="off" spellcheck="false"></div>
+        <div class="aifield"><input type="text" id="llmModel" placeholder="deepseek-chat" autocomplete="off" spellcheck="false"></div>
+        <div class="aifield"><input type="password" id="llmKey" placeholder="API Key（留空 = 不改动现有 Key）" autocomplete="new-password" spellcheck="false"></div>
+        <div class="aiactions">
+          <button type="button" class="aisave" id="llmSave">保存并测试</button>
+          <button type="button" class="aisave ghost" id="llmTest">测试连接</button>
+          <button type="button" class="aisave ghost" id="llmClear">清除 key</button>
+        </div>
+        <span class="aistate hidden" id="llmTestState" role="status" aria-live="polite"></span>
+      </div>
+      <p class="set-note">保存后会立刻发一条最小请求测试；结果显示在按钮下方。环境变量里已配置的项以环境变量为准。</p>
     </section>
 
     <!-- ===== 手机壳（浏览器里整个 tab 隐藏） ===== -->
@@ -526,6 +559,12 @@
       desc: '一个主持人知道汤底，只回答是 / 不是 / 不重要；一个或多个参与者提问、猜底，把故事还原出来。小鱼也能当主持人或当玩家。',
       accent: '#a4561f', soft: '#fbeee1', grad: 'linear-gradient(135deg,#fff7ee 0%,#ffffff 72%)',
       icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.8 11.2h16.4a8.2 8.2 0 0 1-8.2 8.2 8.2 8.2 0 0 1-8.2-8.2Z"/><path d="M9 4.2c0 1.2-1 1.5-1 2.7M13 3.8c0 1.4-1 1.7-1 3M17 4.8c0 1-1 1.3-1 2.3"/></svg>'
+    },
+    {
+      id: 'guess', group: 'game', no: '08 / GUESS', name: '猜词', href: '/guess', go: '开局猜一个词',
+      desc: '双人异地联机。各自写下一个词，轮流提问或猜词，一次只能做一件事；先猜中对方词的人获胜，赢了还能让对方接着猜。',
+      accent: '#3a5f9e', soft: '#eaf0fa', grad: 'linear-gradient(135deg,#f2f7ff 0%,#ffffff 72%)',
+      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5.8h9.2a2 2 0 0 1 2 2v3.6a2 2 0 0 1-2 2H7.4L4.2 16v-2.6H3a2 2 0 0 1-2-2V7.8a2 2 0 0 1 2-2Z"/><path d="M17.2 9.2h2.4a2 2 0 0 1 2 2v3.4a2 2 0 0 1-2 2h-.7V19l-3.1-2.4h-2.6"/><path d="M7.1 8.7a1.5 1.5 0 1 1 2.2 1.3c-.5.3-.8.6-.8 1.1"/><circle cx="8.6" cy="13" r=".5" fill="currentColor" stroke="none"/></svg>'
     }
   ];
 
@@ -533,7 +572,7 @@
      每张游戏卡的编号 / 图标 / 描述 / 落点全部沿用 MODES 里的原值。 */
   var GAMES_ENTRY = {
     id: 'games', href: '#games', no: '03 / GAMES', name: '小游戏', go: '挑一款玩',
-    desc: '万象牌、五子棋、并肩割草、心有灵犀、海龟汤都收在这里，点开再挑。',
+    desc: '万象牌、五子棋、并肩割草、心有灵犀、海龟汤、猜词都收在这里，点开再挑。',
     accent: '#5b6b7a', soft: '#eef2f6', grad: 'linear-gradient(135deg,#f5f8fb 0%,#ffffff 72%)',
     icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg>'
   };
@@ -737,7 +776,8 @@
    * 以前是 6 个 row 一路往下排，调音量要滑到底；现在头部与标签固定，只滚内容区。 */
   var IS_SHELL = /HappyNavShell/.test(navigator.userAgent || '');
   var setNav = $('setNav'), setPanels = {
-    general: $('paneGeneral'), sound: $('paneSound'), music: $('paneMusic'), shell: $('paneShell')
+    general: $('paneGeneral'), sound: $('paneSound'), music: $('paneMusic'),
+    ai: $('paneAI'), shell: $('paneShell')
   };
   var setTabBtns = setNav ? setNav.querySelectorAll('button[data-pane]') : [];
   function showSetPane(name) {
@@ -750,7 +790,88 @@
     }
     var body = panel.querySelector('.pbody');
     if (body) body.scrollTop = 0;
+    if (name === 'ai') loadLlm();
   }
+
+  /* ---------- AI 设置：服务器版也能在手机上改 ----------
+   * GET/POST /api/settings/llm（仅管理员），POST 后自动测试一次，
+   * 结果用按钮下方的状态条告诉用户成功还是失败。 */
+  function paintLlmState(d) {
+    var st = $('llmState');
+    if (d && d.hasKey) { st.textContent = '已配置 key：···' + (d.keyTail || ''); st.classList.add('on'); }
+    else { st.textContent = '未配置'; st.classList.remove('on'); }
+  }
+  async function loadLlm() {
+    var st = $('llmState');
+    if (st) st.textContent = '读取中…';
+    try {
+      var d = await fetch('/api/settings/llm', { credentials: 'same-origin' }).then(function (r) { return r.json(); });
+      if (!d || d.ok === false) { if (st) st.textContent = (d && d.error) || '读不到 AI 配置'; return; }
+      $('llmBase').value = d.llmBase || '';
+      $('llmModel').value = d.llmModel || '';
+      $('llmKey').value = '';
+      paintLlmState(d);
+    } catch (e) { if (st) st.textContent = '读不到 AI 配置'; }
+  }
+  function llmStatus(text, cls) {
+    var out = $('llmTestState');
+    if (!out) return;
+    out.classList.remove('hidden', 'on', 'warn');
+    if (cls) out.classList.add(cls);
+    out.textContent = text;
+  }
+  async function testLlm(showBusy) {
+    var out = $('llmTestState');
+    if (showBusy) llmStatus('正在测试连接…', '');
+    try {
+      var r = await fetch('/api/settings/llm/test', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}'
+      }).then(function (x) { return x.json(); });
+      if (r && r.ok) {
+        llmStatus('✅ 配置成功，连接正常（' + ((r.ms || 0) / 1000).toFixed(1) + 's）' + (r.model ? ' · ' + r.model : ''), 'on');
+        return true;
+      }
+      llmStatus('❌ 配置失败：' + ((r && r.error) || '未知原因'), 'warn');
+    } catch (e) { llmStatus('❌ 配置失败：网络不通', 'warn'); }
+    return false;
+  }
+  async function saveLlm() {
+    var btn = $('llmSave'), label = btn.textContent;
+    btn.disabled = true; btn.textContent = '保存中…';
+    llmStatus('正在保存…', '');
+    try {
+      var r = await fetch('/api/settings/llm', {
+        method: 'POST', credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          llmBase: $('llmBase').value.trim(),
+          llmKey: $('llmKey').value.trim(),   /* 空串 = 保留原 Key */
+          llmModel: $('llmModel').value.trim()
+        })
+      }).then(function (x) { return x.json(); });
+      if (!r || !r.ok) { llmStatus('❌ 保存失败：' + ((r && r.error) || '未知原因'), 'warn'); return; }
+      $('llmKey').value = '';
+      paintLlmState(r);
+      btn.textContent = '已保存，正在测试…';
+      await testLlm(false);
+    } catch (e) { llmStatus('❌ 保存失败：网络不通', 'warn'); }
+    finally { btn.disabled = false; btn.textContent = label; }
+  }
+  async function clearLlm() {
+    if (!window.confirm('确定清除服务器上保存的 AI key？清除后她不会自动回复。')) return;
+    try {
+      var r = await fetch('/api/settings/llm', {
+        method: 'POST', credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ clearKey: true })
+      }).then(function (x) { return x.json(); });
+      if (r && r.ok) { $('llmKey').value = ''; paintLlmState(r); llmStatus('key 已清除', ''); }
+      else llmStatus('清除失败：' + ((r && r.error) || '未知原因'), 'warn');
+    } catch (e) { llmStatus('清除失败：网络不通', 'warn'); }
+  }
+  if ($('llmSave')) $('llmSave').addEventListener('click', saveLlm);
+  if ($('llmTest')) $('llmTest').addEventListener('click', function () { testLlm(true); });
+  if ($('llmClear')) $('llmClear').addEventListener('click', clearLlm);
   /* 浏览器里没有壳能力：整块 tab 不露出来（connBox 的隐藏逻辑照旧在 shellBox 里） */
   (function () {
     var tab = $('tabShell');
@@ -953,6 +1074,8 @@
       if(me.isAdmin){
         var m=document.createElement('a');m.className='acct-adm';m.href='/admin.html';m.textContent='管理';
         slot.appendChild(m);
+        var aiTab=document.getElementById('tabAI');
+        if(aiTab)aiTab.hidden=false;
       }
     }else{
       var l=document.createElement('a');l.className='acct';l.href='/login.html';l.textContent='登录';

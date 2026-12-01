@@ -1,12 +1,17 @@
 package com.happynav.local;
 
+import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.DialogInterface;
+import android.content.pm.PackageManager;
+import android.os.Build;
 import android.os.Bundle;
 import android.util.Log;
 import android.util.TypedValue;
 import android.view.ViewGroup;
+import android.webkit.PermissionRequest;
+import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -27,7 +32,7 @@ public class MainActivity extends Activity {
     private static final String TAG = "NodeSpike";
     private static final int PORT = 3000;
     private static final String ASSET_DIR = "nodejs-project";
-    private static final String ASSET_VERSION = "1.4.0";
+    private static final String ASSET_VERSION = "1.5.0";
     /* 首次启动填的管理员名字，放在 getFilesDir() 根下：
      * 不属于 assets/nodejs-project，升级覆盖代码时永远不会被删。 */
     private static final String ADMIN_FILE = "local-admin.txt";
@@ -36,6 +41,9 @@ public class MainActivity extends Activity {
 
     private TextView statusView;
     private WebView webView;
+    private static final int REQ_MIC = 1001;
+    /* WebView 请求麦克风时如果系统还没授权，先把这个请求挂起，等用户点完权限弹窗再放行 */
+    private PermissionRequest pendingAudioRequest;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -55,7 +63,34 @@ public class MainActivity extends Activity {
         WebSettings ws = webView.getSettings();
         ws.setJavaScriptEnabled(true);
         ws.setDomStorageEnabled(true);
+        /* 语音条 / 合成语音要能自动播放；getUserMedia 在 127.0.0.1 属于安全上下文 */
+        ws.setMediaPlaybackRequiresUserGesture(false);
         webView.setWebViewClient(new WebViewClient());
+        webView.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public void onPermissionRequest(final PermissionRequest request) {
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        boolean wantsAudio = false;
+                        for (String res : request.getResources()) {
+                            if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(res)) wantsAudio = true;
+                        }
+                        if (!wantsAudio) {
+                            request.deny();
+                            return;
+                        }
+                        if (Build.VERSION.SDK_INT < 23
+                                || checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                            request.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+                        } else {
+                            pendingAudioRequest = request;
+                            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_MIC);
+                        }
+                    }
+                });
+            }
+        });
         root.addView(webView, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
@@ -107,8 +142,8 @@ public class MainActivity extends Activity {
         input.setPadding(pad, pad / 2, pad, pad / 2);
 
         new AlertDialog.Builder(this)
-                .setTitle("给自己起个名字")
-                .setMessage("第一次使用，这个名字会作为本机默认管理员；之后直接进入，不用再填。")
+                .setTitle("设置账号名")
+                .setMessage("第一次使用，账号名会显示在所有板块里；以后想改显示名，到首页「设置 → 账号名」修改即可。")
                 .setView(input)
                 .setCancelable(false)
                 .setPositiveButton("进入", new DialogInterface.OnClickListener() {
@@ -250,6 +285,8 @@ public class MainActivity extends Activity {
     private boolean isUserDataPath(String rel) {
         if (rel == null || rel.isEmpty()) return false;
         if (rel.equals("data") || rel.startsWith("data/")) return true;
+        /* config.json 里是用户填的 AI key / TTS 配置，升级时绝不能覆盖 */
+        if (rel.equals("config.json")) return true;
         if (rel.equals("workspace/AGENTS.md") || rel.equals("workspace/MEMORY.md")
                 || rel.equals("workspace/chatlog.jsonl") || rel.equals("workspace/shared-state.json")
                 || rel.equals("workspace/config.json")) return true;
@@ -303,6 +340,20 @@ public class MainActivity extends Activity {
         } finally {
             out.close();
         }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode != REQ_MIC || pendingAudioRequest == null) return;
+        boolean ok = grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+        try {
+            if (ok) pendingAudioRequest.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+            else pendingAudioRequest.deny();
+        } catch (Throwable t) {
+            Log.e(TAG, "grant audio permission failed", t);
+        }
+        pendingAudioRequest = null;
     }
 
     @Override

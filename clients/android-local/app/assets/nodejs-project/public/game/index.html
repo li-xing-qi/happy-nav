@@ -1024,7 +1024,6 @@ html[data-wxbg="violet"] #gb .bgl{background-image:
       <h2>🃏 万象牌 + 💬 队友频道</h2>
       <div class="sub">你和朋友打开<b>同一个链接</b>即可一起闯 15 层。右侧（手机点右下角 💬）是<b>你俩之间的对话</b>，消息实时同步，边打牌边商量战术。卡面看不全就<b>长按卡牌</b>，会展开完整说明和词条解释。</div>
       <div class="row2">
-        <input class="nm" id="nameInput" maxlength="8" placeholder="你的昵称">
         <button class="btn primary" id="joinBtn">加入战斗</button>
       </div>
       <div class="note" id="joinNote">房间号会跟在网址后面（?room=xxx），留空就用默认房间。</div>
@@ -1257,17 +1256,21 @@ function flash(msg){
   clearTimeout(flashT); flashT=setTimeout(()=>{ if(S) renderHint(); }, 2200);
 }
 
+/* 名字统一读本机账号名，不再让用户输入 */
+let ACCOUNT_NAME = '玩家';
+const accountReady = fetch('/api/auth/me', { credentials: 'same-origin' })
+  .then(r=>r.json())
+  .then(me=>{ if(me&&me.ok&&me.name) ACCOUNT_NAME = String(me.name).slice(0,8); })
+  .catch(()=>{});
 $('joinBtn').onclick = async ()=>{
-  const name = $('nameInput').value.trim() || '玩家';
+  await accountReady;
+  const name = ACCOUNT_NAME || '玩家';
   const r = await api('/api/join', {pid:PID, room:ROOM, name});
   if(r.error){ alert(r.error); return; }
   SEAT = r.seat;
-  localStorage.setItem('duo_name', name);
   $('joinOv').classList.add('hidden');
   startStream();
 };
-$('nameInput').value = localStorage.getItem('duo_name') || '';
-$('nameInput').onkeydown = e=>{ if(e.key==='Enter') $('joinBtn').click(); };
 $('roomChip').textContent = '房间 ' + ROOM;
 $('copyBtn').onclick = ()=>{
   const url = location.origin + '/game?room=' + encodeURIComponent(ROOM);

@@ -359,9 +359,8 @@
       var open = !sec.classList.contains('open');
       sec.classList.toggle('open', open);
       if (open) {
-        var code = $('coopCode'), name = $('coopName');
+        var code = $('coopCode');
         if (code && !code.value) { try { code.value = localStorage.getItem('sv_code') || ''; } catch (e) {} }
-        if (name && !name.value) { try { name.value = localStorage.getItem('sv_name') || ''; } catch (e) {} }
       }
     });
     // 房间面板出现后，把内嵌卡片收起来（开始页已隐藏）

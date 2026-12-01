@@ -476,8 +476,6 @@ html[data-go-scene="sky"] #gb .bgl{background-image:
     <div class="jlabel">房间号</div>
     <input class="jinput" id="roomIn" maxlength="12" placeholder="例如 7K2M9" autocomplete="off"
            autocapitalize="characters" spellcheck="false">
-    <div class="jlabel">你的昵称</div>
-    <input class="jinput" id="nameIn" maxlength="12" placeholder="随便起一个" autocomplete="off">
     <button class="jbtn" id="enterBtn">进入房间</button>
     <div class="jrow">
       <button class="jlink" id="randBtn">🎲 随机开一间</button>
@@ -1199,24 +1197,28 @@ $('volRange').addEventListener('input', e => {
 })();
 
 /* ---------------- 进门 ---------------- */
+/* 名字统一读账号名；要改显示名请到「我的账号」改账号名 */
+let ACCOUNT_NAME = '我';
+const accountReady = fetch('/api/auth/me', { credentials: 'same-origin' })
+  .then(r => r.json())
+  .then(me => { if (me && me.ok && me.name) ACCOUNT_NAME = String(me.name).slice(0, 12); })
+  .catch(() => {});
 const qs = new URLSearchParams(location.search);
 $('roomIn').value = (qs.get('room') || '').toUpperCase();
-if (qs.get('name')) $('nameIn').value = qs.get('name').slice(0, 12);
-else $('nameIn').value = localStorage.getItem('wx_name') || '';
 $('roomIn').addEventListener('input', e => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, ''); });
-$('roomIn').addEventListener('keydown', e => { if (e.key === 'Enter') $('nameIn').focus(); });
-$('nameIn').addEventListener('keydown', e => { if (e.key === 'Enter') enterRoom(); });
+$('roomIn').addEventListener('keydown', e => { if (e.key === 'Enter') enterRoom(); });
 $('randBtn').addEventListener('click', () => {
   const s = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   let c = ''; for (let i = 0; i < 5; i++) c += s[Math.floor(Math.random() * s.length)];
-  $('roomIn').value = c; $('nameIn').focus();
+  $('roomIn').value = c; $('roomIn').focus();
 });
 $('enterBtn').addEventListener('click', enterRoom);
 function joinMsg(t, ok) { const el = $('joinMsg'); el.textContent = t; el.className = 'jmsg' + (ok ? ' ok' : ''); }
 
 async function enterRoom() {
   const code = $('roomIn').value.trim().toUpperCase();
-  const name = $('nameIn').value.trim() || '我';
+  await accountReady;
+  const name = ACCOUNT_NAME || '我';
   if (!code) return joinMsg('先填个房间号，或者点「随机开一间」');
   $('enterBtn').disabled = true; joinMsg('正在连接…', true);
   let r;
@@ -1392,8 +1394,7 @@ $('infoBtn').addEventListener('click', async () => {
 });
 
 /* ---------------- 进页面自动填 ---------------- */
-if (qs.get('room') && $('nameIn').value) enterRoom();
-else if (qs.get('room')) $('nameIn').focus();
+if (qs.get('room')) enterRoom();
 else $('roomIn').focus();
 window.addEventListener('beforeunload', () => { if (es) try { es.close(); } catch (e) {} });
 </script>
