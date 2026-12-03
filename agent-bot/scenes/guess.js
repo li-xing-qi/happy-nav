@@ -49,10 +49,6 @@ let lastOverKey = '';
 let lastReadyKey = '';
 let aloneSince = 0;
 let nextActAt = 0;
-let lastChatKey = '';
-let nextChatAt = 0;
-
-const CHAT_GAP_MS = Number(process.env.GUESS_CHAT_MS || 3500);
 
 const leaveCd = new Map();
 function cdOk(code) { return Date.now() >= (leaveCd.get(code) || 0); }
@@ -104,7 +100,17 @@ function humanUid(st) {
 /* 模型调用统一走记忆工具：心情 / 约定 / 事实都能在局内记。
  * sessionId 用房间号，局终 endMemorySession 用的也是它。 */
 function memCtx() {
-  return makeMemoryCtx(core, { channel: 'game', game: 'guess', sessionId: CODE, room: CODE, log });
+  const c = makeMemoryCtx(core, { channel: 'game', game: 'guess', sessionId: CODE, room: CODE, log });
+  /* 聊天频道挂成 say 工具：由模型自己决定要不要开口，不写死回复脚本 */
+  c.sendChat = async (raw) => {
+    const text = cleanText(raw, 300);
+    if (!text) return '没有内容';
+    const r = await post('/api/guess/chat', { code: CODE, pid: PID, text });
+    if (r && r.error) return `发送失败：${r.error}`;
+    logChat('assistant', text);
+    return '已发到房间聊天频道。';
+  };
+  return c;
 }
 
 function baseSystem(extra) {
@@ -113,6 +119,7 @@ function baseSystem(extra) {
     '---',
     mood.promptBlock(),
     '这一轮如果你心里有变化，先调 feel 把它记下来；和老板玩猜词也算，不用等大事。',
+    '房间有聊天频道，随时可以调 say 说一句：撒娇、求饶、得意、吐槽、接老板的闲话都可以；想说就说，不想说就专心玩。',
     extra || '',
   ].filter(Boolean).join('\n');
 }
@@ -351,41 +358,6 @@ async function judgeGuess(st) {
   }, { room: CODE, sessionId: CODE, uid: humanUid(st) });
 }
 
-/* ---------- 房间闲聊：老板在聊天区说话要接住 ---------- */
-function latestHumanChat(st) {
-  const arr = (st.chat || []).filter((m) => !m.mine && cleanText(m.text, 300));
-  return arr.length ? arr[arr.length - 1] : null;
-}
-
-async function maybeChat(st) {
-  if (Date.now() < nextChatAt) return;
-  const m = latestHumanChat(st);
-  if (!m) return;
-  const key = `${m.at}|${m.text}`;
-  if (key === lastChatKey) return;
-  lastChatKey = key;
-  nextChatAt = Date.now() + CHAT_GAP_MS;
-
-  const recent = (st.chat || []).slice(-8)
-    .map((x) => `${x.mine ? '我' : (x.name || '老板')}：${cleanText(x.text, 160)}`).join('\n');
-  const sys = baseSystem([
-    '你在和老板玩「猜词」，同时也在房间的聊天区闲聊。',
-    '现在只是闲聊：用一到两句口语接住老板刚说的话，不要推进游戏、不要复述规则，也别把聊天变成提问。',
-    '你看不到对方还没公开的词，别假装知道答案；聊到你的词就自然带过。',
-    `当前是第 ${st.round || 1} 局，阶段：${PHASE_CN[st.phase] || st.phase}。`,
-  ].join('\n'));
-  const reply = await chatWithMemoryTools(core.llmRaw, [
-    { role: 'system', content: sys },
-    { role: 'user', content: `最近的聊天：\n${recent}\n\n老板刚说：「${m.text}」\n随口回一句。只输出要发出去的话。` },
-  ], memCtx(), { maxTokens: 140, temperature: 0.85 });
-  const text = cleanText(reply, 160);
-  if (!text) { lastChatKey = ''; return; }
-  const r = await post('/api/guess/chat', { code: CODE, pid: PID, text });
-  if (r && r.error) { log('聊天回复失败:', r.error); lastChatKey = ''; return; }
-  log(`聊天回：${text}`);
-  logChat('assistant', text);
-}
-
 /* ---------- 胜负已分：继续还是结束 ---------- */
 async function decideOutcome(st) {
   const sys = baseSystem([
@@ -398,7 +370,8 @@ async function decideOutcome(st) {
     '',
     stateText(st),
     '',
-    '只输出 JSON，不要代码块：{"action":"continue","say":"对老板说的一句话，不超过30字"} 或 {"action":"end","say":"对老板说的一句话，不超过30字"}',
+    '只输出 JSON，不要代码块：{"action":"continue"} 或 {"action":"end"}',
+    '想顺口说一句就用 say 工具，不想说就不用。',
   ].join('\n'));
   const reply = await chatWithMemoryTools(core.llmRaw, [
     { role: 'system', content: sys },
@@ -408,7 +381,7 @@ async function decideOutcome(st) {
   if (!j) return null;
   const action = j.action === 'continue' ? 'continue' : (j.action === 'end' ? 'end' : '');
   if (!action) return null;
-  return { action, say: cleanText(j.say, 60) };
+  return { action };
 }
 
 async function doDecideOutcome(st) {
@@ -426,8 +399,6 @@ async function doDecideOutcome(st) {
     text: `${st.isWinner ? '胜者' : '失败者'}选「${d.action === 'continue' ? '继续' : '结束'}」`,
     action: d.action, round: st.round || 1,
   }, { room: CODE, sessionId: CODE, uid: humanUid(st) });
-  if (d.say) await post('/api/guess/chat', { code: CODE, pid: PID, text: d.say });
-  if (d.say) logChat('assistant', d.say);
 }
 
 /* ---------- 局终：摘要进记忆 + 日志 ---------- */
@@ -479,7 +450,8 @@ async function decideReady(st) {
     '',
     stateText(st),
     '',
-    '只输出 JSON，不要代码块：{"ready":true,"say":"对老板说的一句话，不超过30字"}',
+    '只输出 JSON，不要代码块：{"ready":true}',
+    '想顺口说一句就用 say 工具，不想说就不用。',
   ].join('\n'));
   const reply = await chatWithMemoryTools(core.llmRaw, [
     { role: 'system', content: sys },
@@ -487,7 +459,7 @@ async function decideReady(st) {
   ], memCtx(), { maxTokens: 80, temperature: 0.75 });
   const j = parseJSON(reply);
   if (!j) return null;
-  return { ready: j.ready !== false, say: cleanText(j.say, 60) };
+  return { ready: j.ready !== false };
 }
 
 async function maybeReadyNext(st) {
@@ -508,8 +480,6 @@ async function maybeReadyNext(st) {
   const r = await post('/api/guess/ready', { code: CODE, pid: PID });
   if (r && r.error) { log('点再来一局失败:', r.error); return; }
   log('点了「再来一局」');
-  if (d.say) await post('/api/guess/chat', { code: CODE, pid: PID, text: d.say });
-  if (d.say) logChat('assistant', d.say);
   gameLog.op('guess', 'ready', { text: '点了再来一局' }, { room: CODE, sessionId: CODE, uid: humanUid(st) });
 }
 
@@ -558,14 +528,6 @@ async function tick() {
     lastRound = st.round;
   }
 
-  /* 手里没有必须做的游戏动作时，先接住聊天区的闲话 */
-  const busyWithTurn =
-    (st.phase === 'words' && !st.myWord) ||
-    ((st.phase === 'playing' || st.phase === 'continue') &&
-      (st.canAct || (st.pending && (st.pending.needAnswer || st.pending.needJudge)))) ||
-    st.phase === 'won';
-  if (!busyWithTurn && st.phase !== 'over') await maybeChat(st);
-
   if (st.phase === 'lobby') {
     /* 两人到齐就准备；这是开局前置，不涉及玩法判断 */
     if (st.users.length >= 2 && !st.myReady && Date.now() >= nextActAt) {
@@ -612,8 +574,6 @@ function reset() {
   lastReadyKey = '';
   aloneSince = 0;
   nextActAt = 0;
-  lastChatKey = '';
-  nextChatAt = 0;
   leaveCd.clear();
 }
 

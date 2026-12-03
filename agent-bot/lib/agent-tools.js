@@ -13,6 +13,25 @@ const tools = require('../tools.js');
 const MEMORY_TOOL_NAMES = ['save_rule', 'remember_fact', 'list_rules', 'revoke_rule', 'feel'];
 const MEMORY_TOOLS = tools.TOOLS.filter((t) => t && t.function && MEMORY_TOOL_NAMES.includes(t.function.name));
 
+/** 房间聊天频道的工具：想说就说，不想说就安静下棋。
+ *  只有场景在 ctx 里挂了 sendChat 才会出现（没有聊天频道的场景不受影响）。 */
+const SAY_TOOL = {
+  type: 'function',
+  function: {
+    name: 'say',
+    description:
+      '在房间的聊天频道说一句闲话（不是棋步或游戏操作）。' +
+      '撒娇、求饶、得意、吐槽、接老板的话，这些时候都可以调用；想说就随时说，安静下棋也很好。',
+    parameters: {
+      type: 'object',
+      properties: {
+        text: { type: 'string', description: '要发出去的一句话，口语、简短，最多 100 字' },
+      },
+      required: ['text'],
+    },
+  },
+};
+
 /**
  * 跑一次带记忆工具的对话。
  *
@@ -36,9 +55,14 @@ async function chatWithMemoryTools(rawLlm, messages, ctx, opts = {}) {
    * 这样「回复短」的目标不变，只是工具轮不再被掐死。 */
   const toolBudget = Math.max(Number(opts.maxTokens) || 0, 400);
   const toolOpts = Object.assign({}, opts, { maxTokens: toolBudget });
+  /* 场景有聊天频道时额外给一个 say 工具，由模型自己决定说不说；
+   * 不再用「每步固定说一句」的脚本逼它开口。 */
+  const toolList = (ctx && typeof ctx.sendChat === 'function')
+    ? MEMORY_TOOLS.concat([SAY_TOOL])
+    : MEMORY_TOOLS;
 
   for (let i = 0; i < rounds; i += 1) {
-    const msg = await rawLlm(convo, Object.assign({}, toolOpts, { tools: MEMORY_TOOLS }));
+    const msg = await rawLlm(convo, Object.assign({}, toolOpts, { tools: toolList }));
     const calls = (msg && Array.isArray(msg.tool_calls)) ? msg.tool_calls : [];
     if (!calls.length) return String((msg && msg.content) || '').trim();
 
@@ -48,7 +72,18 @@ async function chatWithMemoryTools(rawLlm, messages, ctx, opts = {}) {
       let args = {};
       try { args = JSON.parse(fn.arguments || '{}'); } catch { args = {}; }
       let out;
-      try { out = await tools.runTool(fn.name, args, ctx); } catch (e) { out = `工具执行出错：${e.message}`; }
+      if (fn.name === 'say') {
+        const text = String(args && args.text || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+        if (!text) out = '没有内容（text 是空的）';
+        else {
+          try {
+            out = await ctx.sendChat(text);
+            if (!out) out = '已发到房间聊天频道。';
+          } catch (e) { out = `发送失败：${e.message}`; }
+        }
+      } else {
+        try { out = await tools.runTool(fn.name, args, ctx); } catch (e) { out = `工具执行出错：${e.message}`; }
+      }
       if (log) log(`工具 ${fn.name} → ${String(out).slice(0, 60)}`);
       convo.push({ role: 'tool', tool_call_id: c.id, content: String(out).slice(0, 600) });
     }
@@ -75,4 +110,4 @@ function makeMemoryCtx(core, { channel, game, sessionId, room, log, remember }) 
   };
 }
 
-module.exports = { MEMORY_TOOLS, MEMORY_TOOL_NAMES, chatWithMemoryTools, makeMemoryCtx };
+module.exports = { MEMORY_TOOLS, MEMORY_TOOL_NAMES, SAY_TOOL, chatWithMemoryTools, makeMemoryCtx };

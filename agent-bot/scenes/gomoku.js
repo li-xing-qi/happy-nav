@@ -17,7 +17,7 @@ const presence = require('../lib/presence.js').attach('go');
 const feelJudge = require('../lib/feel-judge.js');
 
 const log = core.makeLogger('gomoku');
-const { persona, token, llm, adapterPrompt, noteStep, commitOnceAdapters, endMemorySession } = core;
+const { persona, token, adapterPrompt, noteStep, commitOnceAdapters, endMemorySession } = core;
 
 const cfg = require('../config.js');
 
@@ -293,31 +293,6 @@ function threatReport(g, me, opp, myTurn) {
   return lines.join('\n');
 }
 
-/* 判断这一步是不是「值得说句话」的关键步。
- * 只给模型一个参考信号，说不说由它自己决定（老板要求：别每步都叨叨）。
- */
-function keyMoment(board, me, opp) {
-  const g = boardMap(board);
-  const myBest = { n: 0 };
-  const theirBest = { n: 0 };
-  for (let y = 0; y < N; y++) {
-    for (let x = 0; x < N; x++) {
-      if (g[y][x] !== -1) continue;
-      for (const [dx, dy] of DIRS) {
-        const m = countLine(g, x, y, dx, dy, me);
-        const o = countLine(g, x, y, dx, dy, opp);
-        if (m > myBest.n) myBest.n = m;
-        if (o > theirBest.n) theirBest.n = o;
-      }
-    }
-  }
-  const reasons = [];
-  if (myBest.n >= 5) reasons.push('你能直接五连赢棋');
-  if (theirBest.n >= 5) reasons.push('老板下一步就赢，你被逼到绝境');
-  if (myBest.n === 4 || theirBest.n === 4) reasons.push('出现了四连对决');
-  if (myBest.n === 3 || theirBest.n === 3) reasons.push('有成三的攻防');
-  return reasons;
-}
 /* 从老板说的话里抽取明确的落子坐标。
  *
  * 只认「说得很清楚」的情况，宁可漏判也不误判——误判会让你想下 A 结果下了 B。
@@ -424,10 +399,7 @@ let lastReplyAt = 0;
 let lastMoveKey = '';
 let failStreak = 0;
 let lastRestartAt = 0;
-let lastLine = '';        // 上一句台词，防重复
-let lastLineAt = 0;
 let lastResultKey = '';   // 上一局结果的去重标记
-const saidLines = [];     // 最近几句台词，喂给模型让它别重复
 const agreedRules = new Set();   // 已经同意过的申请，防止反复确认
 const gameChat = [];             // 房内最近几轮对话
 
@@ -457,6 +429,21 @@ async function act(action) {
   const r = await post('/api/go/act', { code: CODE, pid: PID, ...action });
   if (r && r.error) log('动作失败', action.act, '->', r.error);
   return r;
+}
+
+/* 落子这一轮也给模型挂上聊天工具：想撒娇/得意/吐槽时自己调 say，
+ * 不写死「每步说一句」的台词脚本。 */
+function moveCtx() {
+  const c = makeMemoryCtx(core, { channel: 'game', game: 'gomoku', sessionId: CODE, room: CODE, log });
+  c.sendChat = async (raw) => {
+    const text = String(raw || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+    if (!text) return '没有内容';
+    const r = await act({ act: 'chat', text });
+    if (r && r.error) return `发送失败：${r.error}`;
+    logChat('assistant', text);
+    return '已发到房间聊天频道。';
+  };
+  return c;
 }
 
 /* ---------- 聊天 ---------- */
@@ -676,7 +663,6 @@ async function playMove(v) {
   //   3. 它答不上来或非法时，才用规则的兜底点
   // 不再用脚本「替它选棋」——老板要的是对弈感，不是机械 AI。
   let mv = null;
-  let line = '';        // 落子时说的话
 
   // 先算关键点，作为「形势提示」喂给模型。
   // 同时给它们编号：让模型回 {"pick":3} 比回坐标可靠得多
@@ -685,7 +671,6 @@ async function playMove(v) {
   const g = boardMap(v.board);
   const facts = analyze(g, mySeat, opp);
   const threat = threatReport(g, mySeat, opp, true);
-  const moments = keyMoment(v.board, mySeat, opp);
   // 老板最近说过的话（决策时也让他看见，能接梗、能配合）
   // 多取几条，因为「下在5,5」可能不在最新一条里（后面又聊了几句）
   const bossSaid = gameChat
@@ -727,25 +712,7 @@ async function playMove(v) {
     const c = forced.coord;
     mv = { x: c.x, y: c.y };
     log(`按老板要求硬执行：${coord(c.x, c.y)}（他说「${forced.said.slice(0, 30)}」）`);
-    // 老板指定了位置，就照下，不再问模型要落点；台词留给模型，让它自然接一句
-    try {
-      const reply = await llm([
-        {
-          role: 'system',
-          content: [
-            persona('game'),
-            '---',
-            '老板指定你下在某个位置，你已经照下了。',
-            '用一句话回应他，口语、简短、有性格；如果你觉得这步不好，可以下完之后提一句，但语气要服气，别争。',
-            '只输出你这句话，不要解释，不要引号。',
-          ].join('\n'),
-        },
-        { role: 'user', content: `老板说：${forced.said}\n你下在了 ${coord(c.x, c.y)}。说一句。` },
-      ], { maxTokens: 60, temperature: 0.85 });
-      line = (reply || '').replace(/^["'「]|["'」]$/g, '').trim().slice(0, 60);
-    } catch (e) {
-      log('台词生成失败:', e.message);
-    }
+    // 老板指定了位置就照下；不再强制生成一句台词，想说话由模型自己调 say。
   }
 
   try {
@@ -757,7 +724,7 @@ async function playMove(v) {
       : '';
 
     if (!mv) {
-    const raw = await llm([
+    const raw = await chatWithMemoryTools(core.llmRaw, [
       {
         role: 'system',
         content: [
@@ -780,24 +747,15 @@ async function playMove(v) {
           '- 老板快连成五子必须优先堵',
           '- 有对弈感：该进攻就进攻，该防守就防守',
           '',
-          '【说话规则：这是重点，别每步都说话】',
-          '大多数普通落子**不要说话**，say 留空字符串。',
-          '只有这几种情况值得说一句：',
-          '  · 堵住了老板的致命连线',
-          '  · 自己做成了活三/冲四',
-          '  · 局势逆转、快赢或快输',
-          '  · 老板刚说了有意思的话，值得接一句',
-          '说话要有变化，别老用「堵」「防」这几个词。可以说你的意图、你的计划、你的情绪。',
-          '**绝对不要复读老板说过的词当口头禅**。比如他说过「方块阵」，你不能每次落子都回「方块阵我记着呢」——那是在学舌，很蠢。',
-          '老板说话有他自己的风格和梗，你可以自然地学他的说法，但别生硬复制。',
+          '【聊天频道】',
+          '房间有聊天频道：撒娇、求饶、得意、吐槽、接老板的话，随时可以调 say 说一句；',
+          '想说就随时说；安静下棋也很好。接老板的梗时换个说法，会更自然。',
           '',
           adapterPrompt({ game: 'gomoku', sessionId: CODE, room: CODE, channel: 'game' }),
           '',
           '【输出格式】严格只输出一行 JSON，两种写法选一种：',
-          '{"pick":3,"say":""}                ← 选候选点第 3 个，不说话（大多数情况）',
-          '{"pick":3,"say":"这步没想到吧"}      ← 选候选点第 3 个，说一句',
-          '{"x":7,"y":8,"say":""}             ← 直接给坐标',
-          'say 一般留空；只有上面说的关键情况才填，一两句口语，最多 30 字。',
+          '{"pick":3}          ← 选候选点第 3 个',
+          '{"x":7,"y":8}       ← 直接给坐标',
           '不要输出任何解释，不要代码块。',
         ].join('\n'),
       },
@@ -807,28 +765,25 @@ async function playMove(v) {
           situation(v),
           facts,
           '【局势判断】\n' + threat,
-          moments.length ? '【值得说话的点】\n' + moments.map((x) => '- ' + x).join('\n') : '【值得说话的点】\n（这步是普通落子，不用说话）',
           bossSaid.length ? '【老板刚才说】\n' + bossSaid.map((x) => '- ' + x).join('\n') : '',
-          saidLines.length ? '【你最近说过的话（别重复这些）】\n' + saidLines.map((x) => '- ' + x).join('\n') : '',
           shared.digest(1440),
           ctx.chatBlock(8),
           hint,
           '轮到你落子，只回 JSON。',
         ].filter(Boolean).join('\n\n'),
       },
-    ], { maxTokens: 150, temperature: 0.6 });
+    ], moveCtx(), { maxTokens: 150, temperature: 0.6 });
 
     const m = raw.match(/\{[\s\S]*?\}/);
     if (m) {
       const o = JSON.parse(m[0]);
-      line = typeof o.say === 'string' ? o.say.slice(0, 60).trim() : '';
       // 优先用编号
       const pickNo = Number(o.pick);
       if (Number.isInteger(pickNo) && pickNo >= 1 && pickNo <= cands.length) {
         const c = cands[pickNo - 1];
         if (c && v.board[c.y * N + c.x] === -1) {
           mv = { x: c.x, y: c.y };
-          log(`LLM 选候选 #${pickNo} -> ${coord(c.x, c.y)}${line ? ` 说：${line}` : ''}`);
+          log(`LLM 选候选 #${pickNo} -> ${coord(c.x, c.y)}`);
         } else {
           // 模型选的候选点居然被占了（候选列表是几秒前算的，可能已经变化）
           // 顺延到下一个可用候选，别整条作废（踩过）
@@ -846,7 +801,7 @@ async function playMove(v) {
         const okAddr = Number.isInteger(x) && Number.isInteger(y) && x >= 0 && x < N && y >= 0 && y < N;
         if (okAddr && v.board[y * N + x] === -1) {
           mv = { x, y };
-          log(`LLM 选坐标 ${coord(x, y)}${line ? ` 说：${line}` : ''}`);
+          log(`LLM 选坐标 ${coord(x, y)}`);
         } else if (okAddr) {
           log(`LLM 给的坐标 ${coord(x, y)} 已被占用，兜底`);
         } else if (o.pick != null || o.x != null) {
@@ -894,55 +849,8 @@ async function playMove(v) {
   /* 状态栏：这一手落下去了。act 自带空闲回收（50 秒），不用手动清 */
   presence.act('落子中');
 
-  // 落子时那句台词，走房内聊天发出去。
-  // 防重复要严：之前只比对「完全相同」，结果模型换汤不换药地刷屏：
-  //   方块阵我记着呢，这手先挡你
-  //   方块阵我记着呢，先冲你一手
-  //   方块阵我记着呢，先掐你这头
-  // 前后缀不同但主干一样，得按主干判重（踩过）。
-  if (line) {
-    if (isTooSimilar(line)) {
-      log('台词跟之前太像，跳过:', line);
-    } else if (Date.now() - lastLineAt < 8000) {
-      log('台词间隔太短，跳过:', line);
-    } else {
-      lastLine = line;
-      lastLineAt = Date.now();
-      saidLines.push(line);
-      if (saidLines.length > 8) saidLines.shift();
-      try {
-        await act({ act: 'chat', text: line });
-        logChat('assistant', line);
-      } catch {}
-    }
-  }
+  /* 不再每步强制生成台词：想说话由模型在落子那一轮自己调 say。 */
   return true;
-}
-
-/* 判断这句台词是不是「换汤不换药」的重复。
- * 做法：取公共前缀（至少 4 字）或公共后缀，命中就说太像。
- */
-function isTooSimilar(line) {
-  const norm = (s) => String(s).replace(/[，,。！？!?\s]/g, '');
-  const a = norm(line);
-  if (!a) return true;
-  for (const prev of saidLines) {
-    const b = norm(prev);
-    if (!b) continue;
-    if (a === b) return true;
-    // 公共前缀 ≥4 字
-    let p = 0;
-    while (p < a.length && p < b.length && a[p] === b[p]) p++;
-    if (p >= 4) return true;
-    // 公共后缀 ≥4 字
-    let q = 0;
-    while (q < a.length && q < b.length && a[a.length - 1 - q] === b[b.length - 1 - q]) q++;
-    if (q >= 4) return true;
-    // 一方包含另一方（且被包含的那方够长）
-    if (a.length >= 4 && b.includes(a)) return true;
-    if (b.length >= 4 && a.includes(b)) return true;
-  }
-  return false;
 }
 
 /* ---------- 下一局准备（自动重开） ---------- */
@@ -1022,18 +930,7 @@ async function prepareNext(v) {
         detail: { moves: v.moves, winner: v.winner === 'draw' ? 'draw' : (v.winner === mySeat ? 'bot' : 'boss'), endedAt },
         moves: v.moves,
       });
-      // 在房间里也说一句
-      try {
-        const say = v.winner === 'draw'
-          ? '平局了，棋盘都满了。'
-          : v.winner === mySeat
-            ? `这局我赢了，${v.winLine && v.winLine.length ? coord(v.winLine[0] % N, Math.floor(v.winLine[0] / N)) : ''} 那一片连起来了。再来？`
-            : '这局你赢了，服气。再来一局？';
-        await act({ act: 'chat', text: say });
-        gameChat.push({ role: 'assistant', content: say });
-      } catch (e) {
-        log('结束语发送失败:', e.message);
-      }
+      /* 结束后不再固定发一句；想约下一局或说句服气的话，由模型自己调 say。 */
     }
   }
 
