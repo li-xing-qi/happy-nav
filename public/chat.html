@@ -320,7 +320,7 @@ async function loadEarlier() {
 }
 
 /* ---------------- 进门 ---------------- */
-/* 名字/ID 统一读账号：昵称用账号名，ID 用账号 uid；改显示名请到「我的账号」改账号名。 */
+/* 名字统一读账号名；uid 只用于服务端座位/日志，不在界面展示。 */
 let ACCOUNT_NAME = '我';
 let ACCOUNT_UID = '';
 const accountReady = fetch('/api/auth/me', { credentials: 'same-origin' })
@@ -373,7 +373,7 @@ async function enterRoom() {
 
   CODE = r.code; ME = r.name; MAXUP = r.maxUpload || MAXUP;
   ACCOUNT_UID = r.uid || ACCOUNT_UID;
-  if ($('selfTxt')) $('selfTxt').textContent = '我：' + (ME || '我') + (ACCOUNT_UID ? '（ID ' + ACCOUNT_UID + '）' : '');
+  if ($('selfTxt')) $('selfTxt').textContent = '我：' + (ME || '我');
   stickers = r.stickers || [];
   localStorage.setItem('wx_name', ME);
   localStorage.setItem('wx_last_room', CODE);
@@ -445,7 +445,7 @@ function updatePeer(peer, members) {
      act 由她自己上报（45 秒有效），过期就自动退回「在线 / 离线中」。
      注意：act 是空串时不要留一个孤零零的「 · 」。 */
   const act = peer && peer.act ? String(peer.act) : '';
-  const who = peer ? (peer.name + (peer.uid ? '（ID ' + peer.uid + '）' : '')) : '';
+  const who = peer ? peer.name : '';
   $('peerTxt').textContent = peer
     ? (who + ' · ' + (act || (on ? '在线' : '离线中')))
     : (members && members.length ? '等待对方进入…' : '等待对方进入…');
@@ -502,7 +502,7 @@ function renderMsg(m, before) {
       inner.push(`<div class="imgmsg"><img src="${esc(m.url)}" alt="图片" loading="lazy" data-full="${esc(m.url)}"></div>`);
     }
     row.innerHTML = `<div class="av">${initial}</div>
-      <div class="col">${me ? '' : `<div class="who">${esc(m.name || '')}${m.uid ? ' · ' + esc(m.uid) : ''}</div>`}${inner.join('')}
+      <div class="col">${me ? '' : `<div class="who">${esc(m.name || '')}</div>`}${inner.join('')}
       <div class="time">${hhmm(m.at)}</div></div>`;
     row.querySelectorAll('img[data-full]').forEach(img => {
       img.onclick = () => openLightbox(img.dataset.full);

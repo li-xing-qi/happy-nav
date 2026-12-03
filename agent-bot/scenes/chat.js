@@ -458,7 +458,8 @@ function buildUserContent(msgs) {
   const textLines = [];
   const images = [];
   for (const m of msgs) {
-    const who = `${m.name || '玩家'}${m.uid ? '（' + m.uid + '）' : ''}`;
+    /* 只把昵称给模型，不把账号 uid 推给外部模型 */
+    const who = String(m.name || '玩家');
     if (m.type === 'text') textLines.push(`${who}：${m.text}`);
     else if (m.url) {
       const d = imageDataUrl(m.url);
@@ -585,6 +586,8 @@ async function reply(msgs) {
     '  · 它**只能读，不能改**。想重启、关服务、改配置，你在这儿做不了，直说就行。',
     '- 除了发图、回查聊天记录、查服务器状态，你没有别的工具：不能跑任意命令、不能读写系统文件。',
     '  绝对不要输出 `ops memory`、`python3 ...` 这类命令。',
+    '- 你在这里也**修不了东西**：不能改代码、改配置、重启服务或动 App。别回答「我去修 / 我去改 / 我这就处理」，',
+    '  直接说「这里动不了手」；需要动手就让老板去与鱼那边，别让他回「同意」之后干等。',
     '【表情库里有这些图（文件名 = 你调工具时传的路径最后一段）】',
     memeCatalogHint,
     memeHint ? `\n${memeHint}` : '',

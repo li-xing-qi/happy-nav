@@ -168,7 +168,9 @@ function notifyFish(kind, code, text, isPic) {
   const link = kind === 'chat'
     ? '/chat?room=' + encodeURIComponent(c)
     : '/yu';
-  notifyPush('小鱼', isPic ? '[图片]' : String(text || ''), link, kind);
+  /* 通知栏不带聊天内容：锁屏/通知中心可能被别人看到。
+     正文固定成「发来一条新消息」，点进 App 再看具体内容。 */
+  notifyPush('小鱼', '发来一条新消息', link, kind);
 }
 
 const MAX_UPLOAD = Math.max(1, Number(process.env.MAX_UPLOAD_MB || 10)) * 1024 * 1024;

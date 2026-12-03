@@ -828,7 +828,7 @@ function transcribe(localPath) {
 
 /* 当前频道标注：DSH 的 onebot 插件把所有连接都当 QQ，
  * 这条 system-reminder 每轮都带，不依赖 AGENTS.md（那份要 /new 才重载）。 */
-const CHAN = "<system-reminder>\n当前频道：与鱼网页（/yu），不是 QQ。回复里不要提「QQ」，说「这里」就行。\n工具名虽然是 qq_ 开头（qq_send_image / qq_send_voice / qq_send_file），但在与鱼里照常能用，不要因为名字带 qq 就不用它们。\n网页支持 Markdown 渲染。\n</system-reminder>\n\n";
+const CHAN = "<system-reminder>\n当前频道：与鱼网页（/yu），不是 QQ。回复里不要提「QQ」，说「这里」就行。\n工具名虽然是 qq_ 开头（qq_send_image / qq_send_voice / qq_send_file），但在与鱼里照常能用，不要因为名字带 qq 就不用它们。\n网页支持 Markdown 渲染。\n老板在同一个对话里回「同意 / 可以 / 行 / 批准 / 准了」时，就是批准你上一条要动手的请求：直接继续执行，不要再让他确认一次，也不要让他去别的界面点同意。\n</system-reminder>\n\n";
 
 /* 组一个 OneBot 私聊消息事件推给 DSH
  *
@@ -893,6 +893,10 @@ async function forwardToDsh(m) {
    *   还会在任务运行中被 steer 成补充指令 —— 卡住的回合因此停不下来。
    *   （实测：老板在卡死时发 /stop，只收到「已作为补充指令提交给当前任务」。） */
   const isSlashCommand = /^\/[A-Za-z][A-Za-z0-9_-]*(?:\s|$)/.test(String(raw).trim());
+  /* ★ 2026-12-03：老板对「要不要我修 / 要不要动手」的短回复，原样送进 DSH。
+   *   以前也套记忆快照前缀，插件容易当成新话题、重新问一遍「确定吗」，
+   *   表现就是「我发了同意但没反应」。 */
+  const isApproval = /^(同意|批准|准了|可以|没问题)[！!。.，,\s]*$/.test(String(raw).trim());
   if (!isSlashCommand) beginTurn(raw);
   /* 转写后的原话：后面 raw 会被拼上记忆快照，流水账和判官要的是这句 */
   const said = raw;
@@ -963,7 +967,12 @@ async function forwardToDsh(m) {
         try { console.warn('[yufish] 记忆注入降级：', e.message); } catch {}
       }
     }
-    if (parts.length && !isSlashCommand) {
+    if (isApproval && !isSlashCommand) {
+      /* 批准只带这一句提示，不塞记忆快照：目标是把「同意」明确接到上一条请求上 */
+      const prefix = '<system-reminder>\n老板这句是在批准你上一条要动手的请求：直接继续执行，不要再确认一次，也不要让他去别的界面点同意。\n</system-reminder>\n\n──── 以下是本轮消息 ────\n\n';
+      raw = prefix + raw;
+      segs.unshift({ type: 'text', data: { text: prefix } });
+    } else if (parts.length && !isSlashCommand) {
       const prefix = `${parts.join('\n\n')}\n\n──── 以下是本轮消息 ────\n\n`;
       raw = prefix + raw;
       segs.unshift({ type: 'text', data: { text: prefix } });

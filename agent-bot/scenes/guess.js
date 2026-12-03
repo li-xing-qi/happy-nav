@@ -49,6 +49,10 @@ let lastOverKey = '';
 let lastReadyKey = '';
 let aloneSince = 0;
 let nextActAt = 0;
+let lastChatKey = '';
+let nextChatAt = 0;
+
+const CHAT_GAP_MS = Number(process.env.GUESS_CHAT_MS || 3500);
 
 const leaveCd = new Map();
 function cdOk(code) { return Date.now() >= (leaveCd.get(code) || 0); }
@@ -347,6 +351,41 @@ async function judgeGuess(st) {
   }, { room: CODE, sessionId: CODE, uid: humanUid(st) });
 }
 
+/* ---------- 房间闲聊：老板在聊天区说话要接住 ---------- */
+function latestHumanChat(st) {
+  const arr = (st.chat || []).filter((m) => !m.mine && cleanText(m.text, 300));
+  return arr.length ? arr[arr.length - 1] : null;
+}
+
+async function maybeChat(st) {
+  if (Date.now() < nextChatAt) return;
+  const m = latestHumanChat(st);
+  if (!m) return;
+  const key = `${m.at}|${m.text}`;
+  if (key === lastChatKey) return;
+  lastChatKey = key;
+  nextChatAt = Date.now() + CHAT_GAP_MS;
+
+  const recent = (st.chat || []).slice(-8)
+    .map((x) => `${x.mine ? '我' : (x.name || '老板')}：${cleanText(x.text, 160)}`).join('\n');
+  const sys = baseSystem([
+    '你在和老板玩「猜词」，同时也在房间的聊天区闲聊。',
+    '现在只是闲聊：用一到两句口语接住老板刚说的话，不要推进游戏、不要复述规则，也别把聊天变成提问。',
+    '你看不到对方还没公开的词，别假装知道答案；聊到你的词就自然带过。',
+    `当前是第 ${st.round || 1} 局，阶段：${PHASE_CN[st.phase] || st.phase}。`,
+  ].join('\n'));
+  const reply = await chatWithMemoryTools(core.llmRaw, [
+    { role: 'system', content: sys },
+    { role: 'user', content: `最近的聊天：\n${recent}\n\n老板刚说：「${m.text}」\n随口回一句。只输出要发出去的话。` },
+  ], memCtx(), { maxTokens: 140, temperature: 0.85 });
+  const text = cleanText(reply, 160);
+  if (!text) { lastChatKey = ''; return; }
+  const r = await post('/api/guess/chat', { code: CODE, pid: PID, text });
+  if (r && r.error) { log('聊天回复失败:', r.error); lastChatKey = ''; return; }
+  log(`聊天回：${text}`);
+  logChat('assistant', text);
+}
+
 /* ---------- 胜负已分：继续还是结束 ---------- */
 async function decideOutcome(st) {
   const sys = baseSystem([
@@ -519,6 +558,14 @@ async function tick() {
     lastRound = st.round;
   }
 
+  /* 手里没有必须做的游戏动作时，先接住聊天区的闲话 */
+  const busyWithTurn =
+    (st.phase === 'words' && !st.myWord) ||
+    ((st.phase === 'playing' || st.phase === 'continue') &&
+      (st.canAct || (st.pending && (st.pending.needAnswer || st.pending.needJudge)))) ||
+    st.phase === 'won';
+  if (!busyWithTurn && st.phase !== 'over') await maybeChat(st);
+
   if (st.phase === 'lobby') {
     /* 两人到齐就准备；这是开局前置，不涉及玩法判断 */
     if (st.users.length >= 2 && !st.myReady && Date.now() >= nextActAt) {
@@ -565,6 +612,8 @@ function reset() {
   lastReadyKey = '';
   aloneSince = 0;
   nextActAt = 0;
+  lastChatKey = '';
+  nextChatAt = 0;
   leaveCd.clear();
 }
 

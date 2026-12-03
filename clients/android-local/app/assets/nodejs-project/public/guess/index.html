@@ -95,11 +95,6 @@
   .stage{flex:1 1 auto;overflow-y:auto;width:100%;max-width:920px;margin:0 auto;
     padding:16px 14px 22px;min-height:0;}
   .stage .col{display:flex;flex-direction:column;gap:14px;min-width:0;}
-  .stage .col.side{margin-top:14px;}
-  @media (min-width:900px){
-    .stage{display:grid;grid-template-columns:minmax(0,1.28fr) minmax(300px,.72fr);gap:14px;align-items:start;}
-    .stage .col.side{margin-top:0;}
-  }
 
   /* 状态卡 */
   .status{border:1px solid var(--line);border-radius:16px;background:#fff;padding:20px;
@@ -207,6 +202,18 @@
   .msg .who{display:block;font-size:10px;font-weight:600;opacity:.65;margin-bottom:2px;}
   .msg .mt{font-size:9.5px;opacity:.5;margin-left:6px;font-variant-numeric:tabular-nums;}
 
+  /* 聊天并进状态卡：同一张卡下半部分就是聊天记录，不再单独占一栏 */
+  .chatmerge{border-top:1px dashed var(--line);margin-top:15px;padding-top:12px;}
+  .chatmerge .chatlog{max-height:230px;}
+
+  /* 底部常驻的待回答 / 待判定条：不用往上翻 */
+  .pendingbar{border:1px solid #d8e3f5;background:#f7faff;border-radius:12px;padding:10px 12px;margin-bottom:8px;}
+  .pendingbar .pb-top{display:flex;align-items:center;gap:8px;}
+  .pendingbar .pb-text{font-size:14px;line-height:1.65;color:var(--ink);margin-top:6px;word-break:break-word;}
+  .pendingbar .pb-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:9px;}
+  .pendingbar .pb-actions input{flex:1 1 140px;min-width:0;padding:8px 10px;border:1px solid var(--line-2);
+    border-radius:9px;font-size:13px;outline:none;color:var(--ink);}
+
   .logbox{border:1px solid var(--line);border-radius:12px;background:var(--paper-2);padding:10px 14px;}
   .logbox summary{font-size:11.5px;color:var(--ink-2);cursor:pointer;letter-spacing:.04em;}
   .loglist{margin-top:8px;max-height:160px;overflow-y:auto;display:flex;flex-direction:column;gap:4px;
@@ -312,6 +319,7 @@
 
   <footer class="composer">
     <div class="composer-in">
+      <div class="pendingbar hidden" id="pendingBar"></div>
       <div class="modes" id="modes">
         <button type="button" data-mode="ask">提问</button>
         <button type="button" data-mode="guess">猜词</button>
@@ -563,7 +571,7 @@
     /* 状态推送会重建 stage：先记住正在输入的内容与光标，避免对方发聊天时把
        写到一半的词 / 回答冲掉。 */
     var keep = {};
-    ['wordIn', 'ansIn', 'judgeNote'].forEach(function (id) {
+    ['wordIn', 'input', 'judgeNote'].forEach(function (id) {
       var el = $(id);
       if (!el) return;
       keep[id] = {
@@ -586,9 +594,11 @@
     if (st.timeline && st.timeline.length) main.push(renderTimeline(st));
     if (st.log && st.log.length) main.push(renderLog(st));
 
-    stage.innerHTML =
-      '<div class="col main">' + main.join('') + '</div>' +
-      '<div class="col side">' + renderChat(st) + '</div>';
+    /* 聊天并进第一张状态卡，棋盘和聊天不再是两个来回看的框 */
+    var html = mergeChat(main.join(''), st);
+    stage.innerHTML = '<div class="col main">' + html + '</div>';
+
+    renderPendingBar(st);
 
     Object.keys(keep).forEach(function (id) {
       var el = $(id);
@@ -606,6 +616,64 @@
 
     updateComposer(st);
     bindWordBox();
+
+    /* 轮到我回答时直接把光标放到输入框，不用再往上翻 */
+    if (st.pending && st.pending.id !== lastPendingId) {
+      lastPendingId = st.pending.id;
+      if (st.pending.needAnswer) {
+        setTimeout(function () {
+          var i = $('input');
+          if (i && !i.disabled && document.activeElement !== i) i.focus();
+        }, 40);
+      }
+    }
+  }
+
+  function mergeChat(html, st) {
+    var i = html.indexOf('</section>');
+    if (i < 0) return html;
+    return html.slice(0, i) + renderChatInline(st) + html.slice(i);
+  }
+
+  function renderChatInline(st) {
+    var msgs = st.chat || [];
+    var html = '<div class="chatmerge"><div class="ph">聊天 <span>' + msgs.length + ' 条</span></div>' +
+      '<div class="chatlog" id="chatLog">';
+    if (!msgs.length) {
+      html += '<div class="empty">还没有消息，先打个招呼。</div>';
+    } else {
+      html += msgs.map(function (m) {
+        return '<div class="msg ' + (m.mine ? 'me' : 'them') + '">' +
+          (m.mine ? '' : '<span class="who">' + esc(m.name) + '</span>') +
+          esc(m.text) + '<span class="mt">' + fmtTime(m.at) + '</span></div>';
+      }).join('');
+    }
+    return html + '</div></div>';
+  }
+
+  /* 底部常驻提示条：回答 / 判定都在输入框旁边完成 */
+  function renderPendingBar(st) {
+    var bar = $('pendingBar');
+    if (!bar) return;
+    var p = st.pending;
+    var show = !!(p && (p.needAnswer || p.needJudge));
+    bar.classList.toggle('hidden', !show);
+    if (!show) { bar.innerHTML = ''; return; }
+    var isQ = p.kind === 'q';
+    var head = '<div class="pb-top"><span class="kb' + (isQ ? '' : ' guess') + '">' + (isQ ? '提问' : '猜词') + '</span>' +
+      '<span class="pwho">' + esc(p.name) + '</span>' +
+      '<span class="ptime">' + fmtTime(p.at) + '</span></div>';
+    var body = '<div class="pb-text">' + esc(p.text) + '</div>';
+    var actions;
+    if (p.needAnswer) {
+      actions = '<div class="pb-actions"><span class="waiting">在下面直接输入回答，点「回答」发出去。</span></div>';
+    } else {
+      actions = '<div class="pb-actions">' +
+        '<input id="judgeNote" maxlength="80" placeholder="可补充一句（可不填）" autocomplete="off">' +
+        '<button class="btn safe" type="button" data-judge="correct">猜对了</button>' +
+        '<button class="btn warn" type="button" data-judge="wrong">还不对</button></div>';
+    }
+    bar.innerHTML = head + body + actions;
   }
 
   function myName(st) { return st.me ? st.me.name : '我'; }
@@ -627,7 +695,7 @@
         : '写一个词、一个名字或一句短语，最多 24 个字；提交后不能修改。';
     } else if (st.phase === 'playing') {
       if (p && p.needAnswer) { title = '请回答 ' + p.name + ' 的提问'; desc = '自由输入你的回答，不用只答「是 / 不是」。回答后轮到对方行动。'; }
-      else if (p && p.needJudge) { title = p.name + ' 猜了一个词'; desc = '请在上方判定「猜对了 / 还不对」。判定后轮到对方提问或猜词。'; }
+      else if (p && p.needJudge) { title = p.name + ' 猜了一个词'; desc = '请在下方点「猜对了 / 还不对」。判定后轮到对方提问或猜词。'; }
       else if (p) { title = '等 ' + oppName(st) + ' 回答或判定'; desc = '对方处理完这一条，就轮到你了。'; }
       else if (st.myTurn) { title = '轮到你'; desc = '一次只能做一件事：提问，或者猜词。做完就轮到对方。'; }
       else { title = '等 ' + oppName(st) + ' 行动'; desc = '对方会提问或猜词；你也可以先在聊天里说话。'; }
@@ -723,12 +791,9 @@
     var body = '<div class="ptext">' + esc(p.text) + '</div>';
     var foot;
     if (p.needAnswer) {
-      foot = '<div class="ansbox"><input id="ansIn" maxlength="300" placeholder="写下你的回答，可以解释，不用只答是或不是" autocomplete="off">' +
-        '<button type="button" data-answer="1">回答</button></div>';
+      foot = '<div class="waiting">不用往上翻，直接在页面底部输入框回答即可。</div>';
     } else if (p.needJudge) {
-      foot = '<div class="judgebox"><input id="judgeNote" maxlength="80" placeholder="可补充一句（可不填）" autocomplete="off">' +
-        '<button class="btn safe" type="button" data-judge="correct">猜对了</button>' +
-        '<button class="btn warn" type="button" data-judge="wrong">还不对</button></div>';
+      foot = '<div class="waiting">在页面底部点「猜对了 / 还不对」即可判定。</div>';
     } else if (isQ) {
       foot = '<div class="waiting">等 ' + esc(p.name === myName(st) ? oppName(st) : p.name) + ' 回答…</div>';
     } else {
@@ -790,31 +855,14 @@
       ? '<button class="btn" type="button" disabled>已准备，等对方</button>'
       : '<button class="btn primary" type="button" data-ready="1">再来一局</button>';
     var reason = st.overReason === '加赛猜中' ? '加赛中失败者也猜中了对方的词，本局结束。'
-      : (st.overReason === '手动结束' ? '有一方选择结束本局。' : '本局已结束，双方的词都已公开。');
+      : (st.overReason === '手动结束' ? '有一方选择结束本局；没被猜中的词会继续保密。' : '本局已结束，被猜中的词已公开。');
     return '<section class="panel result"><div class="kicker">本局结束</div>' +
       '<h2>' + (st.winnerName ? esc(st.winnerName) + ' 获胜' : '本局结束') + '</h2>' +
       '<p class="rdesc">' + esc(reason) + '</p>' +
       '<div class="words"><div><span>我的词</span><b class="mine">' + esc(mine || '？？？') + '</b></div>' +
-      '<div><span>对方的词</span><b>' + esc(opp || '？？？') + '</b></div></div>' +
+      '<div><span>对方的词</span><b>' + esc(opp || '？？？（未公开）') + '</b></div></div>' +
       '<div class="brow">' + btn + '</div>' +
       '<p class="tip">双方都点「再来一局」才会开始新的一局；只点一次会一直等对方。</p></section>';
-  }
-
-  function renderChat(st) {
-    var msgs = st.chat || [];
-    var html = '<section class="panel chat"><div class="ph">聊天 <span>' + msgs.length + ' 条</span></div>' +
-      '<div class="chatlog" id="chatLog">';
-    if (!msgs.length) {
-      html += '<div class="empty">还没有消息，先打个招呼。</div>';
-    } else {
-      html += msgs.map(function (m) {
-        return '<div class="msg ' + (m.mine ? 'me' : 'them') + '">' +
-          (m.mine ? '' : '<span class="who">' + esc(m.name) + '</span>') +
-          esc(m.text) + '<span class="mt">' + fmtTime(m.at) + '</span></div>';
-      }).join('');
-    }
-    html += '</div></section>';
-    return html;
   }
 
   function renderLog(st) {
@@ -856,10 +904,11 @@
     });
 
     var input = $('input');
-    input.placeholder = eff === 'answer' ? '请在上方的提问卡片里回答' : (PH[eff] || PH.chat);
+    input.placeholder = eff === 'answer' ? '写下你的回答，可以解释，不用只答是或不是' : (PH[eff] || PH.chat);
     input.maxLength = MAXLEN[eff] || 300;
-    input.disabled = busy || eff === 'answer';
-    $('sendBtn').disabled = busy || eff === 'answer';
+    input.disabled = busy;
+    $('sendBtn').disabled = busy;
+    $('sendBtn').textContent = eff === 'answer' ? '回答' : '发送';
 
     var hint = '';
     if (st.phase === 'lobby') {
@@ -867,9 +916,9 @@
     } else if (st.phase === 'words') {
       hint = st.myWord ? '已提交，等对方写好。' : '在上方写下一个词并提交；提交后不能修改。';
     } else if (st.pending && st.pending.needAnswer) {
-      hint = '现在请先回答对方的提问；回答后轮到对方行动。';
+      hint = '现在请直接在下方输入回答；点「回答」发出去就轮到对方。';
     } else if (st.pending && st.pending.needJudge) {
-      hint = '对方猜了一个词，请在上方点「猜对了 / 还不对」；也可以先在这里聊天。';
+      hint = '对方猜了一个词，请在下方点「猜对了 / 还不对」；也可以先在这里聊天。';
     } else if (st.phase === 'playing' && st.myTurn) {
       hint = '一次只能做一件事：提问或猜词，发出去就轮到对方。';
     } else if (st.phase === 'continue') {
@@ -932,18 +981,13 @@
   }
 
   /* ---------------- 房间内操作 ---------------- */
-  $('stage').addEventListener('click', function (e) {
-    var el = e.target.closest ? e.target.closest('[data-ready],[data-judge],[data-decide],[data-answer]') : null;
+  /* 判定按钮在底部输入区，所以监听放到 document 上 */
+  document.addEventListener('click', function (e) {
+    var el = e.target.closest ? e.target.closest('[data-ready],[data-judge],[data-decide]') : null;
     if (!el) return;
 
     if (el.hasAttribute('data-ready')) {
       return doAct('/api/guess/ready', {});
-    }
-    if (el.hasAttribute('data-answer')) {
-      var ans = $('ansIn');
-      var t = ans ? ans.value.trim() : '';
-      if (!t) return toast('先写下你的回答');
-      return doAct('/api/guess/answer', { text: t });
     }
     if (el.hasAttribute('data-judge')) {
       var noteEl = $('judgeNote');
@@ -952,7 +996,7 @@
     }
     var act = el.getAttribute('data-decide');
     if (act === 'end') {
-      return confirmBox('结束本局', '确定结束本局吗？结束后双方的词都会公开。', function () {
+      return confirmBox('结束本局', '确定结束本局吗？没被猜中的词不会公开。', function () {
         doAct('/api/guess/decide', { action: 'end' });
       });
     }

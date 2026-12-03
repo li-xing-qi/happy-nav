@@ -259,8 +259,9 @@ module.exports = function createGuess(ctx) {
     const me = findMe(r, pid);
     const seat = me ? me.seat : -1;
     const opp = seat >= 0 ? opponentOf(r, seat) : null;
-    const over = r.phase === 'over';
-    const seen = (i) => r.words[i] != null && (i === seat || r.revealed[i] || over);
+    /* 没被猜中的词不进「结束即公开」：选择不继续猜（手动结束）时，
+       对方那个还没被猜到的词继续保密，不能靠结束白拿答案。 */
+    const seen = (i) => r.words[i] != null && (i === seat || r.revealed[i]);
     const myTurn = seat >= 0 && (r.phase === 'playing' || r.phase === 'continue') &&
       r.step === 'act' && r.turn === seat;
     const canAct = myTurn && !(r.phase === 'continue' && seat === r.winner);
@@ -660,7 +661,7 @@ module.exports = function createGuess(ctx) {
         r.overAt = Date.now();
         r.overReason = '手动结束';
         r.pending = null;
-        r.revealed = [true, true];
+        /* 手动结束不公开任何还没被猜中的词：选择不继续猜，就不该看到答案 */
         pushLog(r, me.name + ' 结束了本局');
       }
       touch(r);
