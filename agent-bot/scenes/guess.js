@@ -90,6 +90,13 @@ function cleanText(v, max) {
   return String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, max || 200);
 }
 
+/* 老板账号：服务端从登录 cookie 取 uid，放进房间里；鱼自己的 uid 是空的。 */
+function humanUid(st) {
+  const src = st && typeof st === 'object' ? st : {};
+  const u = src.opponent || (Array.isArray(src.users) ? src.users.find((x) => x && x.uid && !x.me) : null);
+  return u && u.uid ? String(u.uid) : '';
+}
+
 /* 模型调用统一走记忆工具：心情 / 约定 / 事实都能在局内记。
  * sessionId 用房间号，局终 endMemorySession 用的也是它。 */
 function memCtx() {
@@ -184,7 +191,7 @@ async function enter(code) {
   if (r.fresh) {
     logChat('assistant', `和${others.join('、') || '老板'}开始玩猜词了。`);
     await post('/api/guess/chat', { code: CODE, pid: PID, text: '我来当对手，开始吧。' });
-    gameLog.op('guess', 'enter', { text: `进房 ${code}，座位 ${meSeat}` }, { room: CODE, sessionId: CODE });
+    gameLog.op('guess', 'enter', { text: `进房 ${code}，座位 ${meSeat}` }, { room: CODE, sessionId: CODE, uid: humanUid(r.state) });
   }
   return true;
 }
@@ -235,7 +242,7 @@ async function doWord(st) {
   if (r && r.error) { log('提交词失败:', r.error); return; }
   log(`第 ${st.round || 1} 局我写了「${word}」`);
   logChat('assistant', `这局我写「${word}」。`);
-  gameLog.op('guess', 'word', { text: `第${st.round || 1}局写「${word}」`, round: st.round || 1, word }, { room: CODE, sessionId: CODE });
+  gameLog.op('guess', 'word', { text: `第${st.round || 1}局写「${word}」`, round: st.round || 1, word }, { room: CODE, sessionId: CODE, uid: humanUid(st) });
 }
 
 /* ---------- 行动：提问还是猜词 ---------- */
@@ -280,7 +287,7 @@ async function doAct(st) {
     question: d.action === 'ask' ? d.text : undefined,
     guess: d.action === 'guess' ? d.text : undefined,
     round: st.round || 1,
-  }, { room: CODE, sessionId: CODE });
+  }, { room: CODE, sessionId: CODE, uid: humanUid(st) });
 }
 
 /* ---------- 回答对方的问题 ---------- */
@@ -305,7 +312,7 @@ async function answerQuestion(st) {
   const r = await post('/api/guess/answer', { code: CODE, pid: PID, text });
   if (r && r.error) { log('回答失败:', r.error); return; }
   log(`答「${q}」：${text}`);
-  gameLog.op('guess', 'answer', { text: `回答「${q}」：${text}`.slice(0, 120), question: q, answer: text }, { room: CODE, sessionId: CODE });
+  gameLog.op('guess', 'answer', { text: `回答「${q}」：${text}`.slice(0, 120), question: q, answer: text }, { room: CODE, sessionId: CODE, uid: humanUid(st) });
 }
 
 /* ---------- 判定对方的猜词 ---------- */
@@ -337,7 +344,7 @@ async function judgeGuess(st) {
   gameLog.op('guess', 'judge', {
     text: `老板猜「${g}」→ ${verdict === 'correct' ? '猜对了' : '还不对'}`,
     guess: g, verdict, note,
-  }, { room: CODE, sessionId: CODE });
+  }, { room: CODE, sessionId: CODE, uid: humanUid(st) });
 }
 
 /* ---------- 胜负已分：继续还是结束 ---------- */
@@ -379,7 +386,7 @@ async function doDecideOutcome(st) {
   gameLog.op('guess', 'decide', {
     text: `${st.isWinner ? '胜者' : '失败者'}选「${d.action === 'continue' ? '继续' : '结束'}」`,
     action: d.action, round: st.round || 1,
-  }, { room: CODE, sessionId: CODE });
+  }, { room: CODE, sessionId: CODE, uid: humanUid(st) });
   if (d.say) await post('/api/guess/chat', { code: CODE, pid: PID, text: d.say });
   if (d.say) logChat('assistant', d.say);
 }
@@ -407,6 +414,7 @@ async function finishIfOver(st) {
   gameLog.round('guess', summary, {
     room: CODE,
     sessionId: CODE,
+    uid: humanUid(st),
     result: st.winner < 0 ? 'ended' : (st.isWinner ? 'win' : 'lose'),
     detail: {
       round: st.round || 1,
@@ -453,7 +461,7 @@ async function maybeReadyNext(st) {
   lastReadyKey = key;
   if (!d.ready) {
     log('决定不再来一局');
-    gameLog.op('guess', 'leave_after_round', { text: '本局结束后不再来一局' }, { room: CODE, sessionId: CODE });
+    gameLog.op('guess', 'leave_after_round', { text: '本局结束后不再来一局' }, { room: CODE, sessionId: CODE, uid: humanUid(st) });
     await leave('本局结束后不再来');
     return;
   }
@@ -463,7 +471,7 @@ async function maybeReadyNext(st) {
   log('点了「再来一局」');
   if (d.say) await post('/api/guess/chat', { code: CODE, pid: PID, text: d.say });
   if (d.say) logChat('assistant', d.say);
-  gameLog.op('guess', 'ready', { text: '点了再来一局' }, { room: CODE, sessionId: CODE });
+  gameLog.op('guess', 'ready', { text: '点了再来一局' }, { room: CODE, sessionId: CODE, uid: humanUid(st) });
 }
 
 /* ---------- 主循环 ---------- */

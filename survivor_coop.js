@@ -19,7 +19,7 @@ const fs = require('fs');
 const path = require('path');
 
 module.exports = function createSurvivorCoop(ctx) {
-  const { DATA, json, readBody } = ctx;
+  const { DATA, json, readBody, AUTH } = ctx;
   const DIR = path.join(DATA, 'survivor_coop');
   try { fs.mkdirSync(DIR, { recursive: true }); } catch (e) { console.error('[coop dir]', e.message); }
 
@@ -89,6 +89,7 @@ module.exports = function createSurvivorCoop(ctx) {
             .map((u, i) => ({
               pid: String(u.pid),
               name: cleanText(u.name, 12) || '玩家',
+              uid: String(u.uid || ''),
               seat: Number.isInteger(u.seat) ? u.seat : i,
               lastSeen: 0,
             }))
@@ -124,7 +125,7 @@ module.exports = function createSurvivorCoop(ctx) {
         fs.writeFileSync(roomPath(r.code), JSON.stringify({
           hostPid: r.hostPid,
           fishInvite: r.fishInvite,
-          users: r.users.map(u => ({ pid: u.pid, name: u.name, seat: u.seat })),
+          users: r.users.map(u => ({ pid: u.pid, name: u.name, uid: u.uid || '', seat: u.seat })),
           chat: r.chat.slice(-MAX_CHAT),
         }));
       } catch (e) { console.error('[coop save]', r.code, e.message); }
@@ -136,6 +137,7 @@ module.exports = function createSurvivorCoop(ctx) {
     const now = Date.now();
     return room.users.map(u => ({
       name: u.name,
+      uid: u.uid || '',
       seat: u.seat,
       online: now - Number(u.lastSeen || 0) < OFFLINE_MS,
       host: u.pid === room.hostPid,
@@ -146,6 +148,7 @@ module.exports = function createSurvivorCoop(ctx) {
     if (!p) return null;
     return {
       name: p.name,
+      uid: p.uid || '',
       seat: p.seat,
       online: Date.now() - Number(p.lastSeen || 0) < OFFLINE_MS,
       host: p.pid === room.hostPid,
@@ -306,6 +309,7 @@ module.exports = function createSurvivorCoop(ctx) {
         const name = cleanText(b.name, 12) || '玩家';
         const asHost = !!b.host;
         const room = loadRoom(code);
+        const accUid = (() => { try { return (AUTH && AUTH.uidOf) ? String(AUTH.uidOf(req) || '') : ''; } catch (e) { return ''; } })();
 
         /* 房主掉线超过 15 秒：允许新的房主顶掉他的座位（观众刷新回来会重新抢回） */
         if (asHost && room.hostPid && !hostOnline(room)) {
@@ -341,13 +345,14 @@ module.exports = function createSurvivorCoop(ctx) {
           let seat = 0;
           const used = new Set(room.users.map(x => x.seat));
           while (used.has(seat) && seat < 8) seat++;
-          me = { pid, name, seat, lastSeen: Date.now(), hits: [] };
+          me = { pid, name, uid: accUid, seat, lastSeen: Date.now(), hits: [] };
           room.users.push(me);
           room.users.sort((a, b) => a.seat - b.seat);
           room.rev++;
           pushSys(room, `${name} 加入了房间`);
         } else {
           me.name = name;
+          me.uid = accUid || me.uid || '';
           me.lastSeen = Date.now();
         }
 

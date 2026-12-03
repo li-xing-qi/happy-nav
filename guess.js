@@ -272,10 +272,10 @@ module.exports = function createGuess(ctx) {
       phase: r.phase,
       round: r.round,
       seat,
-      me: me ? { name: me.name, seat: me.seat } : null,
-      opponent: opp ? { name: opp.name, seat: opp.seat, online: isOnline(opp) } : null,
+      me: me ? { name: me.name, seat: me.seat, uid: me.uid || '' } : null,
+      opponent: opp ? { name: opp.name, seat: opp.seat, uid: opp.uid || '', online: isOnline(opp) } : null,
       users: r.users.map((u) => ({
-        name: u.name, seat: u.seat, online: isOnline(u), me: u.pid === pid,
+        name: u.name, seat: u.seat, uid: u.uid || '', online: isOnline(u), me: u.pid === pid,
       })),
       words: [seen(0) ? r.words[0] : null, seen(1) ? r.words[1] : null],
       myWord: seat >= 0 ? (r.words[seat] == null ? '' : r.words[seat]) : '',

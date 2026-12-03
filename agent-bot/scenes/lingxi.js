@@ -295,7 +295,7 @@ async function doSubmit(st) {
     if (r && r.error) { log('提交失败:', r.error); return; }
     log(`第 ${st.round} 轮我写了「${word}」`);
     logChat('assistant', `我这轮想的是「${word}」，看能不能撞上。`, NAME);
-    gameLog.op('lingxi', 'submit', { text: `第${st.round}轮写「${word}」`, round: st.round, word }, { room: CODE, sessionId: CODE });
+    gameLog.op('lingxi', 'submit', { text: `第${st.round}轮写「${word}」`, round: st.round, word }, { room: CODE, sessionId: CODE, uid: st.peer && st.peer.uid ? String(st.peer.uid) : '' });
   } catch (e) {
     log('想词出错:', e?.message || e);
   } finally {
@@ -363,7 +363,7 @@ async function reactToReveal(st) {
   gameLog.op('lingxi', 'reveal', {
     text: `第${h.round}轮 我「${mine}」/老板「${theirs}」→${h.hit ? '撞上' : '没撞上'}`,
     round: h.round, hit: !!h.hit, mine, theirs,
-  }, { room: CODE, sessionId: CODE });
+  }, { room: CODE, sessionId: CODE, uid: st.peer && st.peer.uid ? String(st.peer.uid) : '' });
 }
 
 /* ---------- 一局结束（连上了）：写短期记忆 + 统一局终日志 ---------- */
@@ -382,6 +382,7 @@ async function finishIfOver(st) {
   gameLog.round('lingxi', summary, {
     room: CODE,
     sessionId: CODE,
+    uid: st.peer && st.peer.uid ? String(st.peer.uid) : '',
     result: 'cleared',
     detail: { rounds: st.round, hits, lastWord: word },
   });

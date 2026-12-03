@@ -68,23 +68,27 @@ const CONTENT = require('./content.js');
    规则：已存在的真实环境变量优先（方便 docker/CI 覆盖），.env 只补空缺。
    ============================================================ */
 (function loadDotEnv() {
-  try {
-    const file = path.join(__dirname, '.env');
-    if (!fs.existsSync(file)) return;
-    for (const line of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
-      const s = line.trim();
-      if (!s || s[0] === '#') continue;
-      const eq = s.indexOf('=');
-      if (eq < 1) continue;
-      const key = s.slice(0, eq).trim();
-      let val = s.slice(eq + 1).trim();
-      if (val.length >= 2) {
-        const a = val[0], b = val[val.length - 1];
-        if ((a === '"' && b === '"') || (a === "'" && b === "'")) val = val.slice(1, -1);
+  /* 先读站点自己的 .env，再补读上一级目录的 .env（分离部署时共享配置放在仓库根）。
+   * 规则不变：已存在的真实环境变量 / 先读到的值优先，后者只补空缺。 */
+  const files = [path.join(__dirname, '.env'), path.join(__dirname, '..', '.env')];
+  for (const file of files) {
+    try {
+      if (!fs.existsSync(file)) continue;
+      for (const line of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
+        const s = line.trim();
+        if (!s || s[0] === '#') continue;
+        const eq = s.indexOf('=');
+        if (eq < 1) continue;
+        const key = s.slice(0, eq).trim();
+        let val = s.slice(eq + 1).trim();
+        if (val.length >= 2) {
+          const a = val[0], b = val[val.length - 1];
+          if ((a === '"' && b === '"') || (a === "'" && b === "'")) val = val.slice(1, -1);
+        }
+        if (!(key in process.env)) process.env[key] = val;
       }
-      if (!(key in process.env)) process.env[key] = val;
-    }
-  } catch (e) { /* 读不到就用默认值，不阻断启动 */ }
+    } catch (e) { /* 读不到就用默认值，不阻断启动 */ }
+  }
 })();
 
 /* ============================================================
@@ -138,7 +142,7 @@ const AUTH = require('./auth.js')({ DATA, json, send, readBody });
 const YU = require('./yu.js')({ DATA, MAX_UPLOAD, json, send, readBody, readRaw, normCode, AUTH });
 
 /* 「心有灵犀」联机：独立房间服务；同屏玩法完全不走这里 */
-const LX = require('./lx.js')({ DATA, json, readBody, normCode });
+const LX = require('./lx.js')({ DATA, json, readBody, normCode, AUTH });
 
 /* 「海龟汤」联机：主持人 + 多参与者；题库与判定协议见 soup-content.js */
 const SOUP = require('./soup.js')({ DATA, json, readBody, normCode, AUTH });
@@ -147,10 +151,10 @@ const SOUP = require('./soup.js')({ DATA, json, readBody, normCode, AUTH });
 const GUESS = require('./guess.js')({ DATA, json, readBody, normCode, AUTH });
 
 /* 「并肩割草」：AI 驾驶适配层（游戏本体在 public/survivor/，不改其源码） */
-const SURVIVOR = require('./survivor.js')({ DATA, json, readBody });
+const SURVIVOR = require('./survivor.js')({ DATA, json, readBody, AUTH });
 
 /* 「并肩割草」联机房间：房间码 + SSE 画面/输入中继 + 聊天（两人各自设备） */
-const SURVIVOR_ROOM = require('./survivor_coop.js')({ DATA, json, readBody });
+const SURVIVOR_ROOM = require('./survivor_coop.js')({ DATA, json, readBody, AUTH });
 
 /* ================= 图鉴只读快照 ================= */
 let CODEX = null;
@@ -591,7 +595,15 @@ function writeTtsConfig(patch) {
 }
 
 let fourLayer = null;
-try { fourLayer = require(path.join(__dirname, 'memory', 'bridge.js')); } catch {}
+/* 站点与 agent-bot 可能分开部署：记忆模块既可能在站点目录下，也可能在工作区里。
+ * 逐个尝试，避免站点静默退化成「无记忆」，导致游戏页聊天和聊天室/与鱼各存各的。 */
+for (const p of [
+  path.join(__dirname, 'memory', 'bridge.js'),
+  path.join(WORKSPACE, 'memory', 'bridge.js'),
+  path.join(__dirname, '..', 'memory', 'bridge.js'),
+]) {
+  try { fourLayer = require(p); break; } catch {}
+}
 const FOUR_LAYER_OFF = process.env.FOUR_LAYER === '0';
 
 /* ============================================================
@@ -967,7 +979,7 @@ function peerOf(room, me) {
   const online = Date.now() - p.lastSeen < 15000;
   /* act 是「她在干嘛」（思考中 / 说话中 / 落子中），和 online 是两件事：
    * online 只说明心跳还在（机器人 1.2 秒一跳，永远为真），act 才有信息量。 */
-  return { name: p.name, online, seat: p.seat, act: memberActOf(p) };
+  return { name: p.name, uid: p.uid || '', online, seat: p.seat, act: memberActOf(p) };
 }
 
 function pushMsg(room, msg) {
@@ -986,8 +998,8 @@ function chatTick() {
   for (const room of chatRooms.values()) {
     const p0 = room.users[0], p1 = room.users[1];
     /* 签名里带上 act：只比 online 的话，「思考中 → 说话中」这种变化永远不会广播，
-     * 页面就停在第一个状态上（看起来像卡住）。 */
-    const sig = [p0 ? (p0.name + (now - p0.lastSeen < 15000 ? '1' : '0') + memberActOf(p0)) : '-', p1 ? (p1.name + (now - p1.lastSeen < 15000 ? '1' : '0') + memberActOf(p1)) : '-'].join('|');
+     * 页面就停在第一个状态上（看起来像卡住）。uid 也要带：账号 id 变化同样要刷新。 */
+    const sig = [p0 ? ((p0.name + '#' + (p0.uid || '')) + (now - p0.lastSeen < 15000 ? '1' : '0') + memberActOf(p0)) : '-', p1 ? ((p1.name + '#' + (p1.uid || '')) + (now - p1.lastSeen < 15000 ? '1' : '0') + memberActOf(p1)) : '-'].join('|');
     if (sig !== room.peerSig) {
       room.peerSig = sig;
       for (const s of room.subs) {
@@ -1098,6 +1110,7 @@ function loadGo(code) {
           .map((u, i) => ({
             pid: String(u.pid),
             name: String(u.name || '玩家').slice(0, 12),
+            uid: String(u.uid || ''),
             seat: Number.isInteger(u.seat) ? u.seat : i,
             lastSeen: 0,
           }))
@@ -1121,7 +1134,7 @@ function saveGo(room) {
     goSaveTimers.delete(room.code);
     try { fs.writeFileSync(goPath(room.code), JSON.stringify({ board: room.board, turn: room.turn, winner: room.winner, winLine: room.winLine, moves: room.moves, hostSeat: room.hostSeat, blackSeat: room.blackSeat, rule: room.rule, ruleLocked: room.ruleLocked, swapPending: room.swapPending, hostReq: room.hostReq, rps: room.rps, chat: room.chat.slice(-200), ready: room.ready, undoUsed: room.undoUsed, lastResult: room.lastResult || null,
       // 存成员身份（只存 pid/name/seat，不存 lastSeen）
-      users: room.users.map(u => ({ pid: u.pid, name: u.name, seat: u.seat })) })); }
+      users: room.users.map(u => ({ pid: u.pid, name: u.name, uid: u.uid || '', seat: u.seat })) })); }
     catch (e) { console.error('[go save]', room.code, e.message); }
   }, 800));
 }
@@ -1161,7 +1174,7 @@ function goNewRound(room) {
 function goView(room) {
   const last = room.moves.length ? room.moves[room.moves.length - 1] : null;
   const now = Date.now();
-  const players = room.users.map(u => ({ seat: u.seat, name: u.name, online: (now - u.lastSeen < 15000), host: u.seat === room.hostSeat, act: memberActOf(u) }));
+  const players = room.users.map(u => ({ seat: u.seat, name: u.name, uid: u.uid || '', online: (now - u.lastSeen < 15000), host: u.seat === room.hostSeat, act: memberActOf(u) }));
   return { ok: true, code: room.code, board: room.board, turn: room.turn, winner: room.winner,
     winLine: room.winLine, lastX: last ? last.x : -1, lastY: last ? last.y : -1, rev: room.rev,
     moves: room.moves.length, log: room.moves, players,
@@ -1616,9 +1629,18 @@ const server = http.createServer(safe(async (req, res) => {
     if (!CODE_RE.test(code)) return json(res, { error: '房间号只能是 1–12 位字母、数字、下划线或横杠' });
     if (!pid) return json(res, { error: '缺少客户端标识，刷新一下再试' });
     const room = loadChat(code);
+    /* 身份优先取登录账号：昵称用账号名、id 用账号 uid，避免客户端传空/传错。
+     * 机器人没有 cookie，仍兼容它自带的 name/uid。 */
+    const acc = (() => { try { return AUTH.userOf(req) || null; } catch { return null; } })();
+    const uid = String((acc && acc.uid) || b.uid || '').slice(0, 40);
+    const name = String((acc && acc.name) || b.name || '玩家').slice(0, 12) || '玩家';
     let me = room.users.find(x => x.pid === pid);
     let fresh = false;
-    if (me) { me.name = String(b.name || me.name || '玩家').slice(0, 12); me.lastSeen = Date.now(); }
+    if (me) {
+      me.name = name || me.name || '玩家';
+      me.uid = uid || me.uid || '';
+      me.lastSeen = Date.now();
+    }
     else {
       if (room.users.length >= MAX_CHAT_MEMBERS) {
         // 坐满但人都走了 10 分钟以上：把僵尸座位清掉，别让房间号被永久占死
@@ -1630,14 +1652,14 @@ const server = http.createServer(safe(async (req, res) => {
         }
       }
       if (room.users.length >= MAX_CHAT_MEMBERS) return json(res, { error: `房间 ${code} 已经满了（最多 2 人）`, full: true });
-      me = { pid, name: String(b.name || '玩家').slice(0, 12) || '玩家', seat: room.users.length, lastSeen: Date.now() };
+      me = { pid, name, uid, seat: room.users.length, lastSeen: Date.now() };
       room.users.push(me);
       fresh = true;
       pushMsg(room, { type: 'sys', text: `${me.name} 进入了房间` });
     }
     room.lastAt = Date.now(); room.rev++;
     return json(res, {
-      ok: true, code, seat: me.seat, name: me.name,
+      ok: true, code, seat: me.seat, name: me.name, uid: me.uid || '',
       peer: peerOf(room, me), members: room.users.map(x => x.name),
       msgs: room.msgs, stickers: room.stickers, rev: room.rev, maxUpload: MAX_UPLOAD, fresh
     });
@@ -1657,7 +1679,7 @@ const server = http.createServer(safe(async (req, res) => {
     if (type === 'text') {
       const text = String(b.text || '').replace(/\s+$/, '').slice(0, 1000);
       if (!text.trim()) return json(res, { error: '空消息' });
-      const m = pushMsg(room, { type: 'text', text, name: me.name, seat: me.seat, pid: me.pid });
+      const m = pushMsg(room, { type: 'text', text, name: me.name, uid: me.uid || '', seat: me.seat, pid: me.pid });
       return json(res, { ok: true, msg: m });
     }
     /* [EXTERNAL-DEP · PATCH 8/8] 外部系统依赖，勿删改
@@ -1669,7 +1691,7 @@ const server = http.createServer(safe(async (req, res) => {
     const _okSticker = /^\/sticker\/[^\/?&#]+\.(png|jpg|jpeg|gif|webp)$/i.test(url) && !url.includes('..');
     const _okPic = /^\/pics\/[^\/?&#]+\.(png|jpg|jpeg|gif|webp)$/i.test(url) && !url.includes('..');
     if (!_okUpload && !_okSticker && !_okPic) return json(res, { error: '图片地址不对' });
-    const m = pushMsg(room, { type, url, name: me.name, seat: me.seat, pid: me.pid, sticker: type === 'sticker' });
+    const m = pushMsg(room, { type, url, name: me.name, uid: me.uid || '', seat: me.seat, pid: me.pid, sticker: type === 'sticker' });
     return json(res, { ok: true, msg: m });
   }
   /* 手动清理：删除超过 keepDays 天、且没有被任何聊天存档引用的上传文件 */
@@ -1754,7 +1776,7 @@ const server = http.createServer(safe(async (req, res) => {
     if (!me) return json(res, { needJoin: true });
     me.lastSeen = Date.now();
     return json(res, {
-      ok: true, rev: room.rev, seat: me.seat, peer: peerOf(room, me),
+      ok: true, rev: room.rev, seat: me.seat, name: me.name, uid: me.uid || '', peer: peerOf(room, me),
       members: room.users.map(x => x.name),
       msgs: room.msgs.filter(m => m.id > since), stickers: room.stickers
     });
@@ -1836,15 +1858,16 @@ const server = http.createServer(safe(async (req, res) => {
     if (!CODE_RE.test(code)) return json(res, { error: '房间号只能是 1–12 位字母、数字、下划线或横杠' });
     if (!pid) return json(res, { error: '缺少客户端标识，刷新一下再试' });
     const room = loadGo(code);
+    const accUid = AUTH.uidOf(req);
     let me = room.users.find(x => x.pid === pid);
-    if (me) { me.name = String(b.name || me.name || '玩家').slice(0, 12); me.lastSeen = Date.now(); }
+    if (me) { me.name = String(b.name || me.name || '玩家').slice(0, 12); me.uid = accUid || me.uid || ''; me.lastSeen = Date.now(); }
     else {
       if (room.users.length >= 2) {
         const alive = room.users.filter(x => Date.now() - x.lastSeen < 10 * 60 * 1000);
         if (alive.length < room.users.length) { room.users = alive; room.users.forEach((x, i) => x.seat = i); }
       }
       if (room.users.length >= 2) return json(res, { error: `房间 ${code} 已经满了（最多 2 人）`, full: true });
-      me = { pid, name: String(b.name || '玩家').slice(0, 12) || '玩家', seat: room.users.length, lastSeen: Date.now() };
+      me = { pid, name: String(b.name || '玩家').slice(0, 12) || '玩家', uid: accUid, seat: room.users.length, lastSeen: Date.now() };
       room.users.push(me);
     }
     room.lastAt = Date.now(); room.rev++;
@@ -2150,7 +2173,7 @@ const server = http.createServer(safe(async (req, res) => {
     const room = getRoom(b.room);
     const pid = String(b.pid || '').slice(0, 40);
     if (!pid) return json(res, { error: '缺少 pid' });
-    const pl = room.join(pid, String(b.name || '玩家').slice(0, 8));
+    const pl = room.join(pid, String(b.name || '玩家').slice(0, 8), AUTH.uidOf(req));
     if (!pl) return json(res, { error: '房间已满（2 人）' });
     return json(res, { ok: true, seat: pl.seat, room: room.id });
   }

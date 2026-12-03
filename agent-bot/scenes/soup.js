@@ -34,6 +34,13 @@ const leaveCd = new Map();
 function cdOk(code) { return Date.now() >= (leaveCd.get(code) || 0); }
 function cool(code, ms) { leaveCd.set(code, Date.now() + (ms || 120000)); }
 
+/* 老板账号：鱼的本机请求没有登录态，uid 为空；取房间里带 uid 的真人。 */
+function humanUid(st) {
+  const list = (st && Array.isArray(st.users)) ? st.users : [];
+  const u = list.find((x) => x && x.uid && x.uid !== 'local' && x.uid !== 'owner');
+  return u && u.uid ? String(u.uid) : '';
+}
+
 /* 通用问题阶梯：覆盖「人 / 物 / 地 / 时 / 动机 / 意外」六类。
  * 主持人答「是」会改变后续问题的重点；这是无模型时唯一可靠的推进方式。 */
 const QUESTION_BANK = [
@@ -276,7 +283,7 @@ async function finishIfOver(st) {
   logChat('assistant', summary);
   const correct = (st.guesses || []).some((g) => g.mine && g.verdict === 'correct');
   gameLog.round('soup', summary, {
-    room: CODE, sessionId: CODE, result: correct ? 'correct' : 'ended',
+    room: CODE, sessionId: CODE, uid: humanUid(st), result: correct ? 'correct' : 'ended',
     detail: { title: st.puzzle && st.puzzle.title, questions: (st.qa || []).length, correct },
   });
   try { endMemorySession(CODE, summary); } catch {}
@@ -368,7 +375,7 @@ async function tick() {
     else {
       lastGuessAnswerCount = answered;
       log(`猜底：${g}`);
-      gameLog.op('soup', 'guess', { text: `猜底：${g.slice(0, 60)}`, guess: g.slice(0, 120) }, { room: CODE, sessionId: CODE });
+      gameLog.op('soup', 'guess', { text: `猜底：${g.slice(0, 60)}`, guess: g.slice(0, 120) }, { room: CODE, sessionId: CODE, uid: humanUid(st) });
     }
     return;
   }
@@ -382,7 +389,7 @@ async function tick() {
       if (r && r.error) log('提问失败:', r.error);
       else {
         log(`问：${q}`);
-        gameLog.op('soup', 'ask', { text: `问：${q}`, question: q }, { room: CODE, sessionId: CODE });
+        gameLog.op('soup', 'ask', { text: `问：${q}`, question: q }, { room: CODE, sessionId: CODE, uid: humanUid(st) });
       }
       return;
     }

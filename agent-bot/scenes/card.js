@@ -537,6 +537,7 @@ async function handleGameOver(s) {
   gameLog.round('card', summary, {
     room: ROOM,
     sessionId: ROOM,
+    uid: s.ally && s.ally.uid ? String(s.ally.uid) : '',
     result: s.over === 'win' ? 'cleared' : 'ended',
     detail: { floor: s.floor, maxFloor: s.maxFloor, enemy: s.enemy && s.enemy.name },
   });
@@ -623,7 +624,7 @@ async function tick() {
       gameLog.op('card', a.t === 'play' ? 'play' : 'end-turn', {
         text: a.t === 'play' ? `第${s.floor}层 出【${card ? card.name : a.uid}】` : `第${s.floor}层 结束回合`,
         floor: s.floor, turn: s.turnNo,
-      }, { room: ROOM, sessionId: ROOM });
+      }, { room: ROOM, sessionId: ROOM, uid: s.ally && s.ally.uid ? String(s.ally.uid) : '' });
     }
     log('动作', JSON.stringify(a), 'ok');
     /* 状态栏：出牌 / 结束回合这类战斗动作才报，整备和商店不报（那不是「打牌」） */

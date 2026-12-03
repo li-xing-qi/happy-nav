@@ -875,7 +875,7 @@ async function playMove(v) {
   // L1 临时记忆：每步落子都记，局终统一提炼上浮；失败不影响对局。
   if (!(r && r.error)) {
     noteStep(CODE, 'move', { x: mv.x, y: mv.y, by: 'fish' }, { game: 'gomoku', room: CODE, channel: 'game' });
-    gameLog.op('gomoku', 'move', { text: `${coord(mv.x, mv.y)}（我）`, x: mv.x, y: mv.y, by: 'fish' }, { room: CODE, sessionId: CODE });
+    gameLog.op('gomoku', 'move', { text: `${coord(mv.x, mv.y)}（我）`, x: mv.x, y: mv.y, by: 'fish' }, { room: CODE, sessionId: CODE, uid: humanUid(v) });
     // once 档「就这一手别连」只在动作成功后消费；落子失败则保留到下一次。
     commitOnceAdapters({ game: 'gomoku', sessionId: CODE, room: CODE });
   }
@@ -987,40 +987,53 @@ function resultText(v) {
 
 async function prepareNext(v) {
   if (v.winner === -1 || v.winner === undefined) return false;
+  /* 「只是进房看看 / 没落子就退出」不能算一局：没有落子记录直接跳过。
+   * （赢棋必然有落子，这条是为了兜住异常/旧存档里 winner 被写脏的情况。） */
+  if (!(Number(v.moves) > 0)) return false;
   // 只在对局结束、且老板在线时重开，避免单方面刷盘
   if (!humanOnline(v)) return false;
   if (Date.now() - lastRestartAt < 6000) return false;
 
   // 重开之前先把这局记下来（重开后棋盘就清空了，再记就晚了）
   const summary = resultText(v);
-  const key = `${v.rev}-${v.moves}-${v.winner}`;
+  /* 去重键必须绑定「这一局」本身，而不是房间版本号 rev：
+   * 进房/心跳/换座位都会让 rev 变，旧写法因此把同一盘棋反复记成新对局。
+   * lastResult.at 是服务端判定胜负那一刻写下的稳定时间，重进房间不会变。 */
+  const endedAt = Number(v.lastResult && v.lastResult.at) || 0;
+  const key = endedAt ? `at:${endedAt}` : `mv:${v.moves}-${v.winner}`;
   if (key !== lastResultKey) {
     lastResultKey = key;
-    log('对局结果:', summary);
-    // 写进 chatlog：夜间摘要和聊天室都能读到
-    logChat('assistant', summary);
-    // 局终：归档 L1 会话并让 session 档适配器失效（下一局不再理会）。
-    endMemorySession(CODE, summary);
-    // 写进共享状态：其他通道立刻可见；同时落一份统一的局终日志
-    // （gameLog.round 内部会同步 shared-state 的 lastGame）
-    gameLog.round('gomoku', summary, {
-      room: CODE,
-      sessionId: CODE,
-      result: v.winner === 'draw' ? 'draw' : (v.winner === mySeat ? 'bot' : 'boss'),
-      detail: { moves: v.moves, winner: v.winner === 'draw' ? 'draw' : (v.winner === mySeat ? 'bot' : 'boss') },
-      moves: v.moves,
-    });
-    // 在房间里也说一句
-    try {
-      const say = v.winner === 'draw'
-        ? '平局了，棋盘都满了。'
-        : v.winner === mySeat
-          ? `这局我赢了，${v.winLine && v.winLine.length ? coord(v.winLine[0] % N, Math.floor(v.winLine[0] / N)) : ''} 那一片连起来了。再来？`
-          : '这局你赢了，服气。再来一局？';
-      await act({ act: 'chat', text: say });
-      gameChat.push({ role: 'assistant', content: say });
-    } catch (e) {
-      log('结束语发送失败:', e.message);
+    // 已经记过（进程重启 / 旧记录没有 endedAt / 重复观察）就不再写第二遍
+    if (gameLog.hasRound('gomoku', { endedAt, room: CODE, summary })) {
+      log('这一局已经记过，跳过重复记局:', summary);
+    } else {
+      log('对局结果:', summary);
+      // 写进 chatlog：夜间摘要和聊天室都能读到
+      logChat('assistant', summary);
+      // 局终：归档 L1 会话并让 session 档适配器失效（下一局不再理会）。
+      endMemorySession(CODE, summary);
+      // 写进共享状态：其他通道立刻可见；同时落一份统一的局终日志
+      // （gameLog.round 内部会同步 shared-state 的 lastGame）
+      gameLog.round('gomoku', summary, {
+        room: CODE,
+        sessionId: CODE,
+        uid: humanUid(v),
+        result: v.winner === 'draw' ? 'draw' : (v.winner === mySeat ? 'bot' : 'boss'),
+        detail: { moves: v.moves, winner: v.winner === 'draw' ? 'draw' : (v.winner === mySeat ? 'bot' : 'boss'), endedAt },
+        moves: v.moves,
+      });
+      // 在房间里也说一句
+      try {
+        const say = v.winner === 'draw'
+          ? '平局了，棋盘都满了。'
+          : v.winner === mySeat
+            ? `这局我赢了，${v.winLine && v.winLine.length ? coord(v.winLine[0] % N, Math.floor(v.winLine[0] / N)) : ''} 那一片连起来了。再来？`
+            : '这局你赢了，服气。再来一局？';
+        await act({ act: 'chat', text: say });
+        gameChat.push({ role: 'assistant', content: say });
+      } catch (e) {
+        log('结束语发送失败:', e.message);
+      }
     }
   }
 
@@ -1054,6 +1067,13 @@ async function prepareNext(v) {
 }
 
 /* ---------- 主循环 ---------- */
+/* 老板账号：房间状态里的非自己座位。服务端在进房时用登录 cookie 记下 uid。 */
+function humanUid(v) {
+  const list = (v && Array.isArray(v.players)) ? v.players : [];
+  const p = list.find((x) => x && x.seat !== mySeat && x.uid) || list.find((x) => x && x.uid);
+  return p && p.uid ? String(p.uid) : '';
+}
+
 /* 老板的落子也进操作日志：只补记上一次同步之后新增的、且不是我自己下的那几手。
  * 自己的落子在 playMove 成功时已经记过，这里跳过，避免重复。 */
 let lastSyncedMoveCount = 0;
@@ -1061,10 +1081,11 @@ function syncBossOps(v) {
   const moves = Array.isArray(v.log) ? v.log : [];
   if (moves.length < lastSyncedMoveCount) lastSyncedMoveCount = 0;   // 新开一局，棋盘清空
   if (mySeat < 0) { lastSyncedMoveCount = moves.length; return; }
+  const uid = humanUid(v);
   for (let i = lastSyncedMoveCount; i < moves.length; i++) {
     const m = moves[i];
     if (!m || m.c === mySeat) continue;
-    gameLog.op('gomoku', 'move', { text: `${coord(m.x, m.y)}（老板）`, x: m.x, y: m.y, by: 'boss' }, { room: CODE, sessionId: CODE });
+    gameLog.op('gomoku', 'move', { text: `${coord(m.x, m.y)}（老板）`, x: m.x, y: m.y, by: 'boss' }, { room: CODE, sessionId: CODE, uid });
   }
   lastSyncedMoveCount = moves.length;
 }
@@ -1111,4 +1132,7 @@ async function start() {
   }
 }
 
-module.exports = { start };
+module.exports = {
+  start,
+  __test: { prepareNext, resultText, humanUid },
+};

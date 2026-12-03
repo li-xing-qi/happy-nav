@@ -20,7 +20,7 @@ const fs = require('fs');
 const path = require('path');
 
 module.exports = function createSurvivor(ctx) {
-  const { DATA, json, readBody } = ctx;
+  const { DATA, json, readBody, AUTH } = ctx;
   const DIR = path.join(DATA, 'survivor');
   try { fs.mkdirSync(DIR, { recursive: true }); } catch (e) { console.error('[survivor dir]', e.message); }
 
@@ -90,6 +90,7 @@ module.exports = function createSurvivor(ctx) {
       pick: null,           // { round, index, reason, at }
       snap: null,           // 最近一次局面快照（只在内存）
       snapAt: 0,
+      uid: '',              // 上报局面的登录账号（页面带 cookie），给游戏日志用
       lastAt: Date.now(),
     };
   }
@@ -290,6 +291,7 @@ module.exports = function createSurvivor(ctx) {
       lines: r.lines,
       pick: r.pick,
       runId: r.runId,
+      uid: r.uid || '',
       sessionId: `survivor-${code}-${r.runId}`,
     };
   }
@@ -304,6 +306,7 @@ module.exports = function createSurvivor(ctx) {
           const r = loadRoom(code);
           r.snap = cleanSnap(code, b.snap);
           r.snapAt = r.snap.at;
+          r.uid = (() => { try { return (AUTH && AUTH.uidOf) ? String(AUTH.uidOf(req) || '') : ''; } catch (e) { return ''; } })() || r.uid || '';
           r.lastAt = Date.now();
           return json(res, viewOf(code));
         }
@@ -318,6 +321,7 @@ module.exports = function createSurvivor(ctx) {
           lines: r.lines,
           pick: r.pick,
           runId: r.runId,
+          uid: r.uid || '',
           sessionId: `survivor-${code}-${r.runId}`,
         });
       }

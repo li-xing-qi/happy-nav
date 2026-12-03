@@ -213,11 +213,14 @@ function appendEphemeral(sessionId, item) {
     const p = C.resolvePaths();
     const db = readEphemeral();
     let s = db.sessions[sid];
-    if (!s || typeof s !== 'object') {
+    /* 已局终的会话不能继续往里堆：同一个房间开下一局时，L1 必须从空开始。
+     * 否则上一局的落子/摘要会被下一局继承，重新归档时还会重复上浮 L2。 */
+    const reusable = s && typeof s === 'object' && !s.endedAt;
+    if (!reusable) {
       s = {
-        channel: String(src.channel || ''),
-        game: String(src.game || ''),
-        room: String(src.room || ''),
+        channel: String(src.channel || (s && s.channel) || ''),
+        game: String(src.game || (s && s.game) || ''),
+        room: String(src.room || (s && s.room) || ''),
         startedAt: Date.now(),
         endedAt: null,
         items: [],
@@ -261,14 +264,25 @@ function endEphemeralSession(sessionId, summaryText) {
       db.sessions[sid] = s;
     }
     if (!Array.isArray(s.items)) s.items = [];
+    /* 局终是幂等的：同一局被重复观察（进房看一眼 / 进程重启）不能反复上浮摘要。
+     * 但如果摘要变了（同一房间真开了下一局），说明是新的一局，必须重置会话并重新上浮。 */
+    const wasEnded = !!s.endedAt;
+    const isNewRound = !!external && (!wasEnded || String(s.summary || '') !== String(external));
     distillLocked(s, sid);
-    // 场景侧算好的局终摘要（含胜负与关键手）优先覆盖启发式摘要，
-    // 并上浮 L2，保证局后在别的通道也能讨论具体细节。
     if (external) {
+      if (wasEnded && isNewRound) {
+        // 上一局已归档过：清掉上一局的明细，把这一局当作新的 L1
+        s.items = [];
+        s.startedAt = Date.now();
+        s.lastDistilledIndex = 0;
+        s.endedAt = null;
+      }
       s.summary = external;
-      appendRecentDigest({ at: Date.now(), windowFrom: Number(s.startedAt) || Date.now(),
-        windowTo: Date.now(), summary: `[局终] ${external}`,
-        sourceCount: s.items.length, sessionId: sid });
+      if (isNewRound) {
+        appendRecentDigest({ at: Date.now(), windowFrom: Number(s.startedAt) || Date.now(),
+          windowTo: Date.now(), summary: `[局终] ${external}`,
+          sourceCount: s.items.length, sessionId: sid });
+      }
     }
     if (!s.endedAt) s.endedAt = Date.now();
     writeJson(p.ephemeral, db);

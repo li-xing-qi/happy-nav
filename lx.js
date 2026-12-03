@@ -21,7 +21,7 @@ const fs = require('fs');
 const path = require('path');
 
 module.exports = function createLx(ctx) {
-  const { DATA, json, readBody, normCode } = ctx;
+  const { DATA, json, readBody, normCode, AUTH } = ctx;
   const DIR = path.join(DATA, 'lx');
   try { fs.mkdirSync(DIR, { recursive: true }); } catch (e) { console.error('[lx dir]', e.message); }
 
@@ -90,6 +90,7 @@ module.exports = function createLx(ctx) {
             .filter(u => u && u.pid)
             .map((u, i) => ({
               pid: cleanStr(u.pid, 40), name: cleanStr(u.name, 12) || '玩家',
+              uid: cleanStr(u.uid, 40),
               avatar: cleanStr(u.avatar, 16) || '🐟', seat: i,
               lastSeen: Number(u.lastSeen) || 0, hits: []
             }));
@@ -107,7 +108,7 @@ module.exports = function createLx(ctx) {
       try {
         fs.writeFileSync(roomPath(r.code), JSON.stringify({
           code: r.code,
-          users: r.users.map(u => ({ pid: u.pid, name: u.name, avatar: u.avatar, seat: u.seat, lastSeen: u.lastSeen })),
+          users: r.users.map(u => ({ pid: u.pid, name: u.name, uid: u.uid || '', avatar: u.avatar, seat: u.seat, lastSeen: u.lastSeen })),
           phase: r.phase, round: r.round, words: r.words, revealed: r.revealed,
           result: r.result, history: r.history.slice(-60), score: r.score,
           ready: r.ready, nextVotes: r.nextVotes, log: r.log.slice(-LOG_KEEP),
@@ -119,7 +120,7 @@ module.exports = function createLx(ctx) {
 
   function publicUser(u, me) {
     return {
-      seat: u.seat, name: u.name, avatar: u.avatar || '🐟',
+      seat: u.seat, name: u.name, uid: u.uid || '', avatar: u.avatar || '🐟',
       online: isOnline(u), me: u.pid === me.pid
     };
   }
@@ -210,10 +211,12 @@ module.exports = function createLx(ctx) {
       if (!CODE_RE.test(code)) return json(res, { error: '房间号只能是 1–12 位字母、数字、下划线或横杠' });
       if (!pid) return json(res, { error: '缺少客户端标识，刷新一下再试' });
       const r = loadRoom(code);
+      const accUid = (() => { try { return (AUTH && AUTH.uidOf) ? String(AUTH.uidOf(req) || '') : ''; } catch (e) { return ''; } })();
       let me = r.users.find(x => x.pid === pid), fresh = false;
       if (me) {
         /* 刷新 / 重连：沿用原座位与本轮已提交的词 */
         me.name = cleanStr(b.name || me.name, 12) || me.name;
+        me.uid = accUid || me.uid || '';
         me.avatar = cleanStr(b.avatar || me.avatar, 16) || me.avatar;
         me.lastSeen = Date.now();
       } else {
@@ -241,7 +244,7 @@ module.exports = function createLx(ctx) {
           if (alive.length < r.users.length) { r.users = alive; r.users.forEach((x, i) => x.seat = i); }
         }
         if (r.users.length >= MAX_MEMBERS) return json(res, { error: `房间 ${code} 已经满了（最多 2 人）`, full: true });
-        me = { pid, name: cleanStr(b.name, 12) || '玩家', avatar: cleanStr(b.avatar, 16) || '🐟',
+        me = { pid, name: cleanStr(b.name, 12) || '玩家', uid: accUid, avatar: cleanStr(b.avatar, 16) || '🐟',
           seat: r.users.length, lastSeen: Date.now(), hits: [] };
         r.users.push(me); fresh = true;
         pushLog(r, `${me.name} 游进了房间`);

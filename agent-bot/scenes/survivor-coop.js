@@ -43,6 +43,8 @@ let cd = new Map();
 let runStartedAt = 0;
 let coopBuffs = [];
 let endedThisRun = false;
+/* 房间里的真人账号：服务端进房时用登录 cookie 记下，view.users / peer 里带 uid。 */
+let accountUid = '';
 
 function cdOk(code) { return Date.now() >= (cd.get(code) || 0); }
 function cool(code, ms) { cd.set(code, Date.now() + (ms || 120000)); }
@@ -205,7 +207,7 @@ function maybeBuff(ally) {
   send('allyBuff', { index: idx });
   if (ally.buffs[idx]) {
     coopBuffs.push(String(ally.buffs[idx]));
-    gameLog.op('survivor-coop', 'buff', { text: `选「${ally.buffs[idx]}」`, buff: ally.buffs[idx] }, { room: CODE, sessionId: CODE });
+    gameLog.op('survivor-coop', 'buff', { text: `选「${ally.buffs[idx]}」`, buff: ally.buffs[idx] }, { room: CODE, sessionId: CODE, uid: accountUid });
   }
   return true;
 }
@@ -240,6 +242,8 @@ async function inRoom() {
 
   const st = v.state;
   const ally = st && st.ally;
+  const human = (Array.isArray(v.users) ? v.users.find((x) => x && x.uid) : null) || (v.peer && v.peer.uid ? v.peer : null);
+  if (human && human.uid) accountUid = String(human.uid);
   if (!st || !ally) {
     steer(0, 0);
     return;
@@ -267,7 +271,7 @@ async function inRoom() {
       log('本局结果:', summary);
       logChat('assistant', summary);
       gameLog.round('survivor-coop', summary, {
-        room: CODE, sessionId: CODE, result: 'ended',
+        room: CODE, sessionId: CODE, uid: accountUid, result: 'ended',
         detail: { wave, buffs: coopBuffs.slice(-6) },
         moves: wave,
       });

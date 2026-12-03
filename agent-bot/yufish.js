@@ -887,7 +887,13 @@ async function forwardToDsh(m) {
    * 还会把判官那 400 字预算吃光），然后开一个新条目。
    * beginTurn 会把上一拍的 600ms 定时器清掉 —— 否则它会拿着这条新消息的空回复触发，
    * 既判不出东西，又会把上一条没被判的消息搅乱（QA 实测过的那个 0 次 bug）。 */
-  beginTurn(raw);
+  /* ★ 2026-12-02 修：管理员斜杠命令必须原样送到 DSH。
+   *   插件只在「文本以 / 开头」时才当成命令；以前不管什么消息都加频道/记忆前缀，
+   *   /stop、/permission 到了插件眼里变成「<system-reminder>…/stop」，不被识别，
+   *   还会在任务运行中被 steer 成补充指令 —— 卡住的回合因此停不下来。
+   *   （实测：老板在卡死时发 /stop，只收到「已作为补充指令提交给当前任务」。） */
+  const isSlashCommand = /^\/[A-Za-z][A-Za-z0-9_-]*(?:\s|$)/.test(String(raw).trim());
+  if (!isSlashCommand) beginTurn(raw);
   /* 转写后的原话：后面 raw 会被拼上记忆快照，流水账和判官要的是这句 */
   const said = raw;
 
@@ -934,7 +940,7 @@ async function forwardToDsh(m) {
           moodLine = (() => { try { return mood.promptBlock(); } catch { return ''; } })();
           const wantFull = Date.now() - _lastFullInjection > FULL_INJECTION_GAP
             || (() => { try { return gameLog.freshestMinutes(360) < 30; } catch { return false; } })();
-          const full = wantFull ? fourLayer.renderFor('yu') : '';
+          const full = wantFull ? fourLayer.renderFor('yu', ctx) : '';
           if (wantFull && full) _lastFullInjection = Date.now();
           const bits = [];
           if (adapters) bits.push(adapters);
@@ -957,7 +963,7 @@ async function forwardToDsh(m) {
         try { console.warn('[yufish] 记忆注入降级：', e.message); } catch {}
       }
     }
-    if (parts.length) {
+    if (parts.length && !isSlashCommand) {
       const prefix = `${parts.join('\n\n')}\n\n──── 以下是本轮消息 ────\n\n`;
       raw = prefix + raw;
       segs.unshift({ type: 'text', data: { text: prefix } });
@@ -965,8 +971,9 @@ async function forwardToDsh(m) {
   }
 
   /* 状态栏：从收到消息到发出回复这段时间，她其实在「想」；
-     消息里提到服务器 / 日志 / 部署这类事，就显示成「巡视领地中」。 */
-  presence.thinking(raw);
+     消息里提到服务器 / 日志 / 部署这类事，就显示成「巡视领地中」。
+     斜杠命令是即时操作，不改状态栏。 */
+  if (!isSlashCommand) presence.thinking(raw);
 
   const ev = {
     time: Math.floor((m.at || Date.now()) / 1000),

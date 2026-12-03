@@ -93,6 +93,9 @@ function memCtx() {
 let _sessionId = '';
 function sessionIdOf() { return _sessionId; }
 
+/* 当前局面的登录账号：页面每次上报快照都带 cookie，服务端记下来再下发。 */
+let accountUid = '';
+
 /* ---------- 选卡 ---------- */
 const BUFF_SCORE = [
   [/最大生命|生命上限|回满|回血|恢复/, 3.0],
@@ -147,7 +150,7 @@ async function pickBuff(snap) {
   });
   log(`第${snap.wave}波选卡 → ${idx}. ${buffs[idx]}（${reason}）`);
   if (buffs[idx]) pickedBuffs.push(String(buffs[idx]));
-  gameLog.op('survivor', 'buff', { text: `第${snap.wave}波选「${buffs[idx] || ''}」`, wave: snap.wave, buff: buffs[idx] }, { room: ROOM, sessionId: sessionIdOf() });
+  gameLog.op('survivor', 'buff', { text: `第${snap.wave}波选「${buffs[idx] || ''}」`, wave: snap.wave, buff: buffs[idx] }, { room: ROOM, sessionId: sessionIdOf(), uid: accountUid });
 }
 
 /* ---------- 调参 ---------- */
@@ -261,6 +264,7 @@ async function tick() {
   }
   if (!st || !st.hasSnap || !st.snap) return;
   const snap = st.snap;
+  if (st.uid) accountUid = String(st.uid);
   if (snap.at && Date.now() - snap.at > 15000) return;   // 页面已经关了
   if (st.sessionId) _sessionId = st.sessionId;
   if (st.runId !== lastRunId) {
@@ -279,7 +283,7 @@ async function tick() {
     gameLog.op('survivor', 'wave', {
       text: `第${snap.wave}波，${snap.hp}/${snap.maxHp}血`,
       wave: snap.wave, hp: snap.hp, maxHp: snap.maxHp,
-    }, { room: ROOM, sessionId: sessionIdOf() });
+    }, { room: ROOM, sessionId: sessionIdOf(), uid: accountUid });
   }
 
   // 1) 老板的指令：先处理，保证「听指挥」优先于自己的判断
@@ -305,6 +309,7 @@ async function tick() {
       gameLog.round('survivor', summary, {
         room: ROOM,
         sessionId: sessionIdOf(),
+        uid: accountUid,
         result: 'ended',
         detail: { wave: snap.wave, hp: snap.hp, buffs: pickedBuffs.slice(-6) },
         moves: snap.wave,

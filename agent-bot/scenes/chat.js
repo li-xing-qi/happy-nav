@@ -54,8 +54,14 @@ if (CONF) { try { Object.assign(conf, JSON.parse(fs.readFileSync(CONF, 'utf8')))
 presence.init({ base: conf.base, room: conf.room, pid: conf.pid });
 
 
-/* 人设与记忆：用 core 的共享缓存 */
+/* 人设与记忆：用 core 的共享缓存。
+ * 聊天室的会话键必须和五子棋/卡牌的房间号分开：原来都用 '0000'，
+ * 聊天里立的「本局约定」会被棋局结束误清，棋局的临时记忆也会串到聊天室。
+ * includeAllGames：同一只鱼在聊天里也要看得见各游戏里立过的约定。 */
 const persona = core.persona;
+const CHAT_SID = `chat:${String(conf.room || 'chat')}`;
+const PERSONA_OPTS = { includeAllGames: true, sessionId: CHAT_SID, room: conf.room, tier: 'standard' };
+function chatPersona() { return persona('chat', PERSONA_OPTS); }
 
 /* ---------- HTTP ---------- */
 function req(method, p, body) {
@@ -430,8 +436,8 @@ async function sendMeme(want, context = '') {
   }
 }
 
-/* 流水账：用 core 的 */
-const logChat = (role, text, name) => core.logChat(role, text, name, 'web', 'owner');
+/* 流水账：用 core 的；uid 必须带真实账号 id（测试账号统计/排查都靠它） */
+const logChat = (role, text, name, uid) => core.logChat(role, text, name, 'web', uid || 'owner');
 
 /* ---------- 回复 ---------- */
 /* 读图片文件转 base64 data URL，供视觉模型识别 */
@@ -452,14 +458,15 @@ function buildUserContent(msgs) {
   const textLines = [];
   const images = [];
   for (const m of msgs) {
-    if (m.type === 'text') textLines.push(`${m.name}：${m.text}`);
+    const who = `${m.name || '玩家'}${m.uid ? '（' + m.uid + '）' : ''}`;
+    if (m.type === 'text') textLines.push(`${who}：${m.text}`);
     else if (m.url) {
       const d = imageDataUrl(m.url);
       if (d) {
         images.push({ type: 'image_url', image_url: { url: d } });
-        textLines.push(`${m.name}：${m.type === 'sticker' ? '（发了一个表情包）' : '（发了一张图）'}`);
+        textLines.push(`${who}：${m.type === 'sticker' ? '（发了一个表情包）' : '（发了一张图）'}`);
       } else {
-        textLines.push(`${m.name}：${m.type === 'sticker' ? '（发了表情包，但没读出来）' : '（发了图，但没读出来）'}`);
+        textLines.push(`${who}：${m.type === 'sticker' ? '（发了表情包，但没读出来）' : '（发了图，但没读出来）'}`);
       }
     }
   }
@@ -514,7 +521,7 @@ async function reply(msgs) {
   });
 
   const sys = [
-    persona(),
+    chatPersona(),
     '---',
     /* 好感度/心情：紧跟在 persona 后面，别往下放。
      * 踩过：以前排在几百行 system prompt 的第 3 段，被后面的工具说明彻底淹没，
@@ -621,7 +628,7 @@ async function reply(msgs) {
        * 判断权交给模型（它看得见整段对话），这里只提供落库入口。
        * 房间号当 sessionId：同一房间内的 session 档约定能互相看见。
        */
-      memCtx: { channel: 'chat', game: '', sessionId: String(conf.room || 'chat'), room: conf.room },
+      memCtx: { channel: 'chat', game: '', sessionId: CHAT_SID, room: conf.room },
       /* 心情工具：她自己决定变多少，这里只落库。
        * opts({mood, kind}) 必须透传，否则聊天室里报的心情标签会被吞掉。 */
       feel: (delta, why, opts) => mood.feel(delta, why, opts),
@@ -693,7 +700,7 @@ async function reply(msgs) {
       userText: flat,
       replyText: out,
       channel: 'chat',
-      sessionId: String(conf.room || 'chat'),
+      sessionId: CHAT_SID,
       since: turnAt,
       log,
     }).catch(() => {});
@@ -955,7 +962,7 @@ async function proactive() {
   ].join('\n');
 
   const sys = [
-    persona(),
+    chatPersona(),
     '---',
     '你在聊天室，可以主动说句话，也可以不说。',
     '',
@@ -1025,8 +1032,8 @@ async function poll() {
     // 老板开口了，说明他在：清零「连续没人回」计数
     noReplyStreak = 0;
     for (const m of fresh) {
-      if (m.type === 'text') logChat('user', m.text, m.name);
-      else logChat('user', `[${m.type === 'sticker' ? '表情' : '图片'}] ${m.url}`, m.name);
+      if (m.type === 'text') logChat('user', m.text, m.name, m.uid);
+      else logChat('user', `[${m.type === 'sticker' ? '表情' : '图片'}] ${m.url}`, m.name, m.uid);
     }
     if (pending) clearTimeout(pending);
     pending = setTimeout(() => {
@@ -1080,7 +1087,7 @@ function warmup() {
 
 /* ---------- 主循环 ---------- */
 async function start() {
-  log(`启动聊天室陪聊 v2：房间=${conf.room} 昵称=${conf.name} 人设=${persona().length}字 表情库=${conf.memesDir}`);
+  log(`启动聊天室陪聊 v2：房间=${conf.room} 昵称=${conf.name} 人设=${chatPersona().length}字 表情库=${conf.memesDir}`);
   warmup();
   await enterRoom();
   setInterval(() => poll().catch((e) => log('poll:', e.message)), conf.pollMs);

@@ -192,6 +192,7 @@
     <div class="rmeta">
       <div class="rname">房间 <b id="codeTxt">—</b></div>
       <div class="rsub"><span class="dot" id="peerDot"></span><span id="peerTxt">等待对方进入…</span></div>
+      <div class="rsub"><span id="selfTxt"></span></div>
       <div class="rmood hidden" id="moodRow" title=""><span class="mdot" id="moodDot"></span><span id="moodTxt"></span></div>
     </div>
     <button class="hbtn" id="infoBtn" title="邀请对方">🔗</button>
@@ -319,11 +320,17 @@ async function loadEarlier() {
 }
 
 /* ---------------- 进门 ---------------- */
-/* 名字统一读账号名，不再让用户输入；改显示名请到「我的账号」改账号名。 */
+/* 名字/ID 统一读账号：昵称用账号名，ID 用账号 uid；改显示名请到「我的账号」改账号名。 */
 let ACCOUNT_NAME = '我';
+let ACCOUNT_UID = '';
 const accountReady = fetch('/api/auth/me', { credentials: 'same-origin' })
   .then(r => r.json())
-  .then(me => { if (me && me.ok && me.name) ACCOUNT_NAME = String(me.name).slice(0, 12); })
+  .then(me => {
+    if (me && me.ok) {
+      if (me.name) ACCOUNT_NAME = String(me.name).slice(0, 12);
+      if (me.uid) ACCOUNT_UID = String(me.uid).slice(0, 40);
+    }
+  })
   .catch(() => {});
 const qs = new URLSearchParams(location.search);
 $('roomIn').value = (qs.get('room') || '').toUpperCase();
@@ -356,7 +363,7 @@ async function enterRoom() {
   try {
     r = await fetch('/api/room/enter', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ code, name, pid: PID })
+      body: JSON.stringify({ code, name, uid: ACCOUNT_UID, pid: PID })
     }).then(x => x.json());
   } catch (e) {
     $('enterBtn').disabled = false;
@@ -365,6 +372,8 @@ async function enterRoom() {
   if (r.error) { $('enterBtn').disabled = false; return joinMsg(r.error); }
 
   CODE = r.code; ME = r.name; MAXUP = r.maxUpload || MAXUP;
+  ACCOUNT_UID = r.uid || ACCOUNT_UID;
+  if ($('selfTxt')) $('selfTxt').textContent = '我：' + (ME || '我') + (ACCOUNT_UID ? '（ID ' + ACCOUNT_UID + '）' : '');
   stickers = r.stickers || [];
   localStorage.setItem('wx_name', ME);
   localStorage.setItem('wx_last_room', CODE);
@@ -436,8 +445,9 @@ function updatePeer(peer, members) {
      act 由她自己上报（45 秒有效），过期就自动退回「在线 / 离线中」。
      注意：act 是空串时不要留一个孤零零的「 · 」。 */
   const act = peer && peer.act ? String(peer.act) : '';
+  const who = peer ? (peer.name + (peer.uid ? '（ID ' + peer.uid + '）' : '')) : '';
   $('peerTxt').textContent = peer
-    ? (peer.name + ' · ' + (act || (on ? '在线' : '离线中')))
+    ? (who + ' · ' + (act || (on ? '在线' : '离线中')))
     : (members && members.length ? '等待对方进入…' : '等待对方进入…');
 }
 
@@ -492,7 +502,7 @@ function renderMsg(m, before) {
       inner.push(`<div class="imgmsg"><img src="${esc(m.url)}" alt="图片" loading="lazy" data-full="${esc(m.url)}"></div>`);
     }
     row.innerHTML = `<div class="av">${initial}</div>
-      <div class="col">${me ? '' : `<div class="who">${esc(m.name || '')}</div>`}${inner.join('')}
+      <div class="col">${me ? '' : `<div class="who">${esc(m.name || '')}${m.uid ? ' · ' + esc(m.uid) : ''}</div>`}${inner.join('')}
       <div class="time">${hhmm(m.at)}</div></div>`;
     row.querySelectorAll('img[data-full]').forEach(img => {
       img.onclick = () => openLightbox(img.dataset.full);

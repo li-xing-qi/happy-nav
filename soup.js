@@ -351,13 +351,13 @@ module.exports = function createSoup(ctx) {
       fishMode: r.fishMode,
       role: me ? me.role : '',
       isHost,
-      me: me ? { name: me.name, role: me.role } : null,
+      me: me ? { name: me.name, role: me.role, uid: me.uid || '' } : null,
       users: r.users.map((u) => ({
-        name: u.name, role: u.role, online: isOnline(u), me: u.pid === pid,
+        name: u.name, role: u.role, uid: u.uid || '', online: isOnline(u), me: u.pid === pid,
       })),
       host: (() => {
         const h = hostOf(r);
-        return h ? { name: h.name, online: isOnline(h), me: h.pid === pid } : null;
+        return h ? { name: h.name, uid: h.uid || '', online: isOnline(h), me: h.pid === pid } : null;
       })(),
       playerCount: r.users.filter((u) => u.role === 'player').length,
       puzzle: p ? {

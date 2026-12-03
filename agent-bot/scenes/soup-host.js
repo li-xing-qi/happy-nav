@@ -75,6 +75,13 @@ function logChat(role, text) {
   core.logChat(role, text, NAME, 'soup', 'owner');
 }
 
+/* 老板账号：取房间里带 uid 的真人玩家。 */
+function humanUid(st) {
+  const list = (st && Array.isArray(st.users)) ? st.users : [];
+  const u = list.find((x) => x && x.uid && x.uid !== 'local' && x.uid !== 'owner');
+  return u && u.uid ? String(u.uid) : '';
+}
+
 async function post(p, body) {
   try {
     const r = await fetch(BASE + p, {
@@ -278,7 +285,7 @@ async function answerQuestion(st, q) {
   if (r && r.error) log('回答失败:', r.error);
   else {
     log(`回答「${q.text}」→ ${verdict}`);
-    gameLog.op('soup', 'answer', { text: `答「${String(q.text || '').slice(0, 40)}」→${verdict}`, verdict }, { room: CODE, sessionId: CODE, by: 'host' });
+    gameLog.op('soup', 'answer', { text: `答「${String(q.text || '').slice(0, 40)}」→${verdict}`, verdict }, { room: CODE, sessionId: CODE, by: 'host', uid: humanUid(st) });
   }
 }
 
@@ -292,7 +299,7 @@ async function judgeGuess(st, g) {
   if (r && r.error) log('判定失败:', r.error);
   else {
     log(`判定「${g.text}」→ ${verdict}`);
-    gameLog.op('soup', 'judge', { text: `判「${String(g.text || '').slice(0, 40)}」→${verdict}`, verdict }, { room: CODE, sessionId: CODE, by: 'host' });
+    gameLog.op('soup', 'judge', { text: `判「${String(g.text || '').slice(0, 40)}」→${verdict}`, verdict }, { room: CODE, sessionId: CODE, by: 'host', uid: humanUid(st) });
   }
   if (verdict === 'correct') await say('对，汤底就是这样。');
 }
@@ -330,7 +337,7 @@ async function finishIfOver(st) {
   log('本局结束:', summary);
   logChat('assistant', summary);
   gameLog.round('soup', summary, {
-    room: CODE, sessionId: CODE, result: correct ? 'correct' : 'ended',
+    room: CODE, sessionId: CODE, uid: humanUid(st), result: correct ? 'correct' : 'ended',
     detail: { title: p.title, questions: qa.length, correct, by: 'host' },
   });
   try { endMemorySession(CODE, summary); } catch {}

@@ -116,9 +116,11 @@ function buildAdapters(paths, opts, budget) {
     if (!r || r.status !== 'active') continue;
     const scope = String(r.scope || C.SCOPE.SESSION);
     const ruleGame = r.game == null ? null : String(r.game);
-    // 按 game 过滤：规则绑定了玩法就必须匹配；当前没有玩法上下文时不注入带玩法的规则
-    if (ruleGame && game && ruleGame !== game) continue;
-    if (ruleGame && !game) continue;
+    /* 按 game 过滤：规则绑定了玩法就必须匹配；当前没有玩法上下文时不注入带玩法的规则。
+     * includeAllGames（聊天室/与鱼这种「一条鱼」通道）例外：所有玩法里立过的约定都要看得见。 */
+    const allGames = !!opts.includeAllGames;
+    if (!allGames && ruleGame && game && ruleGame !== game) continue;
+    if (!allGames && ruleGame && !game) continue;
     if (scope === C.SCOPE.SESSION && (!sid || String(r.sessionId || '') !== sid)) continue;
     const text = String(r.text || '').trim();
     if (!text) continue;

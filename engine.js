@@ -82,9 +82,9 @@ class Room {
   }
 
   // ---------------- 玩家 ----------------
-  newPlayer(pid, name) {
+  newPlayer(pid, name, uid) {
     const p = {
-      pid, seat: this.players.length, name, online: true,
+      pid, uid: uid || '', seat: this.players.length, name, online: true,
       lastSeen: Date.now(), offlineSince: 0, turnStartAt: 0, lastActAt: Date.now(),
       act: '', actAt: 0,          // 状态栏：她正在干嘛（思考中 / 出牌中 / 说话中），由 /api/act 写
       hp: 50, maxHp: 50, energy: 3, maxEnergy: 3, block: 0, strength: 0, poison: 0,
@@ -109,12 +109,12 @@ class Room {
     return p;
   }
 
-  join(pid, name) {
+  join(pid, name, uid) {
     const old = this.players.find(x => x.pid === pid);
-    if (old) { old.name = name; old.online = true; this.touch(); return old; }
+    if (old) { old.name = name; old.uid = uid || old.uid || ''; old.online = true; this.touch(); return old; }
     if (this.players.length >= MAX_PLAYERS && this.phase !== 'lobby') return null;
     if (this.players.length >= MAX_PLAYERS) return null;
-    const p = this.newPlayer(pid, (name || '玩家').slice(0, 8));
+    const p = this.newPlayer(pid, (name || '玩家').slice(0, 8), uid);
     this.players.push(p);
     this.addLog(`🎮 ${p.name} 加入了房间（${this.players.length}/${MAX_PLAYERS}）`, 'info', p.seat);
     if (this.players.length === MAX_PLAYERS && this.phase === 'lobby') this.beginSetup();
@@ -1842,7 +1842,7 @@ class Room {
         devoured: e.devoured || 0, hitsThisTurn: e.hitsThisTurn || 0, dmgTakenThisTurn: e.dmgTakenThisTurn || 0,
       } : null,
       me: {
-        seat: p.seat, name: p.name, hp: p.hp, maxHp: p.maxHp, block: p.block, energy: p.energy, maxEnergy: p.maxEnergy,
+        seat: p.seat, name: p.name, uid: p.uid || '', hp: p.hp, maxHp: p.maxHp, block: p.block, energy: p.energy, maxEnergy: p.maxEnergy,
         strength: p.strength, poison: p.poison, gold: p.gold, dead: p.dead, canAct: p.canAct, ready: p.ready,
         gu: p.gu || 0, guCap: this.guCap(p),
         online: p.online !== false,
@@ -1879,7 +1879,7 @@ class Room {
         } : null,
       },
       ally: other ? {
-        seat: other.seat, name: other.name, hp: other.hp, maxHp: other.maxHp, block: other.block,
+        seat: other.seat, name: other.name, uid: other.uid || '', hp: other.hp, maxHp: other.maxHp, block: other.block,
         energy: other.energy, maxEnergy: other.maxEnergy, strength: other.strength, poison: other.poison,
         gold: other.gold, dead: other.dead, ready: other.ready, handCount: other.hand.length,
         gu: other.gu || 0,

@@ -29,6 +29,10 @@ const PORT = Number(process.env.GUESS_TEST_PORT || 3987);
 const BASE = `http://127.0.0.1:${PORT}`;
 const ROOM = '0000';
 const H_PID = 'human-check';
+/* 验收一律用测试账号，不碰老板的真实账号。 */
+const TEST_UID = '0001';
+const TEST_PASS = 'verify-test-pass';
+let COOKIE = '';
 
 process.env.BASE = BASE;
 process.env.WORKSPACE_DIR = WS;
@@ -50,9 +54,12 @@ function ok(cond, label, extra) {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function api(pathname, body) {
+  const headers = {};
+  if (COOKIE) headers.cookie = COOKIE;
+  if (body !== undefined) headers['content-type'] = 'application/json';
   const opt = body === undefined
-    ? {}
-    : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) };
+    ? { headers }
+    : { method: 'POST', headers, body: JSON.stringify(body) };
   const r = await fetch(BASE + pathname, opt);
   return r.json();
 }
@@ -116,6 +123,7 @@ async function main() {
     cwd: ROOT,
     env: Object.assign({}, process.env, {
       PORT: String(PORT), HOST: '127.0.0.1', DATA_DIR: DATA, WORKSPACE_DIR: WS,
+      ADMIN_UID: TEST_UID, ADMIN_PASS: TEST_PASS, ADMIN_NAME: '测试账号',
     }),
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -125,6 +133,15 @@ async function main() {
 
   try {
     if (!(await waitHealth())) throw new Error('临时站点没起来：\n' + srvLog.slice(-1500));
+
+    /* 先用测试账号登录，后续真人侧请求都带 cookie，服务端才能把 uid 记进房间。 */
+    const login = await fetch(BASE + '/api/auth/login', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ account: TEST_UID, pass: TEST_PASS }),
+    });
+    const loginJson = await login.json().catch(() => ({}));
+    ok(!!loginJson.ok && loginJson.uid === TEST_UID, `测试账号 ${TEST_UID} 登录成功`, JSON.stringify(loginJson));
+    COOKIE = String(login.headers.get('set-cookie') || '').split(';')[0];
 
     const cfg = require('./config.js');
     const F_PID = cfg.bots.guess.pid;
@@ -277,6 +294,10 @@ async function main() {
     const rounds = readJsonl(path.join(gdir, 'rounds.jsonl')).filter((x) => x.game === 'guess');
     ok(rounds.length === 3, '三局都写了局终摘要', String(rounds.length));
     ok(rounds.every((x) => /猜词第 \d 局结束/.test(x.summary || '')), '摘要格式完整（双方词 + 提问/猜词次数 + 结果）', rounds[0] && rounds[0].summary);
+    ok(ops.every((x) => Number.isFinite(Date.parse(x.ts))), '每条操作日志都带合法时间戳 ts（ISO）', ops.find((x) => !Number.isFinite(Date.parse(x.ts))) && JSON.stringify(ops.find((x) => !Number.isFinite(Date.parse(x.ts)))));
+    ok(ops.every((x) => String(x.uid || '') === TEST_UID), `每条操作日志都带账号 uid=${TEST_UID}`, JSON.stringify(ops.find((x) => String(x.uid || '') !== TEST_UID)));
+    ok(rounds.every((x) => Number.isFinite(Date.parse(x.ts))), '每条局终摘要都带合法时间戳 ts（ISO）', rounds.find((x) => !Number.isFinite(Date.parse(x.ts))) && JSON.stringify(rounds.find((x) => !Number.isFinite(Date.parse(x.ts)))));
+    ok(rounds.every((x) => String(x.uid || '') === TEST_UID), `每条局终摘要都带账号 uid=${TEST_UID}`, JSON.stringify(rounds.find((x) => String(x.uid || '') !== TEST_UID)));
 
     const chatlog = fs.readFileSync(process.env.CHATLOG, 'utf8');
     ok(/猜词第 1 局结束/.test(chatlog), '局终摘要也进了 chatlog');

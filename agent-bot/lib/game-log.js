@@ -74,6 +74,12 @@ function writeState(o) {
   } catch {}
 }
 
+/** 与 chatlog / 其他日志一致的 ISO 时间戳。at（毫秒）保留给现有清理逻辑。 */
+function isoOf(ms) {
+  const t = Number(ms);
+  return new Date(Number.isFinite(t) ? t : Date.now()).toISOString();
+}
+
 function appendLine(file, obj) {
   try {
     ensureDir();
@@ -142,14 +148,17 @@ function detailText(detail) {
  * @param {string} game  gomoku / card / lingxi / soup / survivor / survivor-coop
  * @param {string} event 动作名（move / ask / answer / guess / buff / wave / dead ...）
  * @param {object|string} detail 结构化细节或一句描述
- * @param {object} meta  {room, sessionId, by}
+ * @param {object} meta  {room, sessionId, by, uid}
  */
 function op(game, event, detail, meta) {
   const g = String(game || '');
   if (!g) return false;
   const m = meta && typeof meta === 'object' ? meta : {};
+  const now = Date.now();
   return appendLine(opsFile(g), {
-    at: Date.now(),
+    ts: isoOf(now),
+    at: now,
+    uid: m.uid == null ? null : String(m.uid),
     game: g,
     event: String(event || 'act').slice(0, 24),
     detail: detail == null ? null : (typeof detail === 'object' ? detail : safeText(detail, 120)),
@@ -172,7 +181,7 @@ function tailOps(game, n, now) {
  * 记一局结束（这就是「立刻总结写进短期记忆」的那条）。
  * @param {string} game
  * @param {string} summary 一句人话总结（第三人称/鱼视角都行，别带 ISO 日期）
- * @param {object} meta {room, sessionId, result, detail, moves}
+ * @param {object} meta {room, sessionId, uid, result, detail, moves}
  * @returns {object|null} 写入的局终记录
  */
 function round(game, summary, meta) {
@@ -183,7 +192,9 @@ function round(game, summary, meta) {
   const now = Date.now();
   const rec = {
     id: `rg_${now.toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+    ts: isoOf(now),
     at: now,
+    uid: m.uid == null ? null : String(m.uid),
     game: g,
     gameName: gameNameOf(g),
     room: m.room == null ? null : String(m.room),
@@ -273,6 +284,30 @@ function freshestMinutes(maxAgeMin) {
   const rounds = recentRounds(maxAgeMin, 1);
   if (!rounds.length) return Infinity;
   return (Date.now() - Number(rounds[0].at)) / 60000;
+}
+
+/**
+ * 这一局是否已经记过？
+ * 只用来挡住「进房看一眼 / 进程重启」造成的重复局终记录。
+ * 优先按服务端提供的 endedAt（lastResult.at）比对；升级前的旧记录没有该字段，
+ * 再退化为「同一房间 + 同一句总结」——同一盘棋的总结逐字相同，正常重开一局不会撞。
+ * @param {string} game
+ * @param {{endedAt?:number, room?:string, summary?:string}} opts
+ */
+function hasRound(game, opts) {
+  const g = String(game || '');
+  if (!g) return false;
+  const o = opts && typeof opts === 'object' ? opts : {};
+  const endedAt = Number(o.endedAt) || 0;
+  const room = o.room == null ? null : String(o.room);
+  const summary = o.summary ? safeText(o.summary, 400) : '';
+  return readLines(roundsFile()).some((r) => {
+    if (!r || String(r.game) !== g) return false;
+    if (room != null && r.room != null && String(r.room) !== room) return false;
+    const at = Number(r.detail && r.detail.endedAt) || 0;
+    if (endedAt && at && at === endedAt) return true;
+    return !!summary && safeText(r.summary, 400) === summary;
+  });
 }
 
 /* ============================================================
@@ -436,6 +471,7 @@ module.exports = {
   recentRounds,
   promptBlock,
   freshestMinutes,
+  hasRound,
   claimProactive,
   maintain,
   startMaintenance,
