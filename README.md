@@ -1,7 +1,7 @@
 # 和鱼的快乐导航
 
 > 一个自带 AI 伙伴的网页导航站：聊天室、万象牌、五子棋、心有灵犀、与鱼。
-> 站点本体零第三方依赖、纯 Node 内置模块、装好 Node 就能跑；AI 陪玩另需 `npm install`（只有一个 `ws`）。
+> 站点本体零第三方依赖、纯 Node 内置模块、装好 Node 就能跑；AI 陪玩另需 `npm install`（必需依赖只有 `ws`，画图能力再可选安装 `puppeteer-core`）。
 
 一句话说明它是什么：**你部署一个网站，站里有一个能聊天、有记忆的 AI 小伙伴，还有四个可以自己玩或联机的页面。**
 
@@ -181,7 +181,7 @@ NO_CARD=1 NO_GOMOKU=1 NO_LINGXI=1 node index.js   # 只开聊天室
 | 聊天室说「记住：…」 | 直接追加到长期记忆（立即生效，不等摘要） |
 | 定时浓缩 | `node memory/compact.js`（建议挂 crontab，每天一次） |
 
-> 已知缺口（原版就有的遗留问题）：卡牌场景没有明确的「局终」信号，所以它不会触发局终归档；聊天室场景也不处理「约定」类指令（只在与鱼与游戏场景生效）。这两处要补的话，位置分别在 `scenes/card.js` 与 `scenes/chat.js` 的消息处理入口。
+> 这两条链路现已接通（2026-12 核对）：卡牌在 `engine.js` 进入 `phase === 'end'` 后，由 `scenes/card.js` 的 `handleGameOver()` 调用 `endMemorySession()` 归档；聊天室通过 `llmWithTools()` 暴露 `save_rule` / `list_rules` / `revoke_rule` 工具，能处理「约定：…」类指令（与五子棋、万象牌共用同一套工具通道）。
 
 ## 记忆的判断权：模型裁决，脚本落盘
 
