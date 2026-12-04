@@ -46,6 +46,7 @@
   .jbtn:hover{opacity:.9;}
   .jbtn:active{transform:scale(.99);}
   .jbtn:disabled{opacity:.45;cursor:default;}
+.jbtn.solo{margin-top:9px;background:#f2f6ff;color:#24528f;border:1px solid #d6e2f7;}
   .jrow{margin-top:14px;display:flex;justify-content:space-between;align-items:center;gap:10px;}
   .jlink{background:none;border:none;padding:0;font-size:12.5px;color:var(--ink-2);text-decoration:none;letter-spacing:.04em;}
   .jlink:hover{color:var(--ink);}
@@ -477,6 +478,7 @@ html[data-go-scene="sky"] #gb .bgl{background-image:
     <input class="jinput" id="roomIn" maxlength="12" placeholder="例如 7K2M9" autocomplete="off"
            autocapitalize="characters" spellcheck="false">
     <button class="jbtn" id="enterBtn">进入房间</button>
+    <button class="jbtn solo" id="soloBtn" type="button">和鱼玩 · 单人开局</button>
     <div class="jrow">
       <button class="jlink" id="randBtn">🎲 随机开一间</button>
       <a class="jlink" href="/">← 回大厅</a>
@@ -860,7 +862,7 @@ function updateStatus(v) {
       main.textContent = '悔棋请求确认中…';
       sub.textContent = v.undoPending.seat === MYSEAT ? '等对方回应，15 秒无响应会自动取消' : (v.undoPending.name + ' 想悔棋，等你确认');
     } else {
-      main.textContent = (v.turn === MYSEAT ? '轮到你落子' : '等对方落子');
+      main.textContent = (v.turn === MYSEAT ? '轮到你落子' : (v.solo ? '等小鱼落子…' : '等对方落子'));
       sub.textContent = '当前：' + colorName(v.turn) + '方 · 已落 ' + (v.moves || 0) + ' 手';
     }
   } else if (v.winner === 'draw') {
@@ -870,6 +872,7 @@ function updateStatus(v) {
   } else {
     main.classList.add('result'); main.textContent = '这一局你输了'; sub.textContent = colorName(v.winner) + '方五连 · 点「准备下一局」继续';
   }
+  if (v.solo) sub.textContent += ' · 小鱼' + (v.soloMode === 'ai' ? '（AI）' : '（简易模式）');
 
   /* 悔棋按钮：显示本局剩余次数，条件与服务器校验保持一致 */
   const used = (v.undoUsed || [0, 0])[MYSEAT] || 0;
@@ -1212,34 +1215,43 @@ $('randBtn').addEventListener('click', () => {
   let c = ''; for (let i = 0; i < 5; i++) c += s[Math.floor(Math.random() * s.length)];
   $('roomIn').value = c; $('roomIn').focus();
 });
-$('enterBtn').addEventListener('click', enterRoom);
+$('enterBtn').addEventListener('click', () => enterRoom(false));
+$('soloBtn').addEventListener('click', () => enterRoom(true));
 function joinMsg(t, ok) { const el = $('joinMsg'); el.textContent = t; el.className = 'jmsg' + (ok ? ' ok' : ''); }
 
-async function enterRoom() {
-  const code = $('roomIn').value.trim().toUpperCase();
+async function enterRoom(solo) {
+  let code = $('roomIn').value.trim().toUpperCase();
   await accountReady;
   const name = ACCOUNT_NAME || '我';
+  if (!code && solo) {
+    const s = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    for (let i = 0; i < 5; i++) code += s[Math.floor(Math.random() * s.length)];
+    $('roomIn').value = code;
+  }
   if (!code) return joinMsg('先填个房间号，或者点「随机开一间」');
-  $('enterBtn').disabled = true; joinMsg('正在连接…', true);
+  $('enterBtn').disabled = true; $('soloBtn').disabled = true;
+  joinMsg(solo ? '小鱼正在入座…' : '正在连接…', true);
   let r;
   try {
-    r = await fetch('/api/go/enter', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    r = await fetch(solo ? '/api/go/solo' : '/api/go/enter', { method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ code, name, pid: PID }) }).then(x => x.json());
-  } catch (e) { $('enterBtn').disabled = false; return joinMsg('连不上服务器，检查一下网络'); }
-  if (r.error) { $('enterBtn').disabled = false; return joinMsg(r.error); }
+  } catch (e) { $('enterBtn').disabled = false; $('soloBtn').disabled = false; return joinMsg('连不上服务器，检查一下网络'); }
+  if (r.error) { $('enterBtn').disabled = false; $('soloBtn').disabled = false; return joinMsg(r.error); }
 
   CODE = r.code; ME = r.name; MYSEAT = r.seat;
   localStorage.setItem('wx_name', ME);
-  history.replaceState(null, '', '/gomoku?room=' + encodeURIComponent(CODE));
+  history.replaceState(null, '', '/gomoku?room=' + encodeURIComponent(CODE) + (solo ? '&solo=1' : ''));
 
   $('join').classList.add('hidden');
   $('room').classList.remove('hidden');
   $('codeTxt').textContent = CODE;
   $('enterBtn').disabled = false;
+  $('soloBtn').disabled = false;
   applyState(r);
   updatePeer(r.peer, r.members);
   connect();
   paintBgm();
+  if (solo) toast(r.aiReady ? '小鱼已入座，你执黑先手' : '没配置 API，小鱼用本机棋力陪你下', 3600);
   /* 不在这里自动起音频：等用户第一次点击再启动，避免被浏览器自动播放策略拦截 */
 }
 
@@ -1394,7 +1406,7 @@ $('infoBtn').addEventListener('click', async () => {
 });
 
 /* ---------------- 进页面自动填 ---------------- */
-if (qs.get('room')) enterRoom();
+if (qs.get('room')) enterRoom(qs.get('solo') === '1');
 else $('roomIn').focus();
 window.addEventListener('beforeunload', () => { if (es) try { es.close(); } catch (e) {} });
 </script>

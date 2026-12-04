@@ -87,6 +87,8 @@ module.exports = function createGuess(ctx) {
       users: [],                  // { pid, uid, name, seat, lastSeen, hits:{} }
       phase: 'lobby',             // lobby | words | playing | won | continue | over
       round: 1,
+      solo: false,                // 单人：第二席是手机内嵌的小鱼
+      soloMode: '',               // ai | simple
       ready: [false, false],
       words: [null, null],        // 各自的词，未公开前只给本人
       revealed: [false, false],   // 哪个座位的词已经被猜中 / 公开
@@ -138,6 +140,8 @@ module.exports = function createGuess(ctx) {
         const j = JSON.parse(fs.readFileSync(f, 'utf8')) || {};
         r.phase = PHASES.includes(j.phase) ? j.phase : 'lobby';
         r.round = Math.max(1, Number(j.round) || 1);
+        r.solo = !!j.solo;
+        r.soloMode = (j.soloMode === 'ai' || j.soloMode === 'simple') ? j.soloMode : '';
         r.turn = j.turn === 1 ? 1 : 0;
         r.step = ['act', 'answer', 'judge'].includes(j.step) ? j.step : 'act';
         r.winner = j.winner === 0 || j.winner === 1 ? j.winner : -1;
@@ -233,6 +237,7 @@ module.exports = function createGuess(ctx) {
             pid: u.pid, uid: u.uid || '', name: u.name, seat: u.seat, lastSeen: u.lastSeen,
           })),
           phase: r.phase, round: r.round, ready: r.ready.slice(),
+          solo: !!r.solo, soloMode: r.soloMode || '',
           words: r.words.slice(), revealed: r.revealed.slice(),
           turn: r.turn, step: r.step, pending: r.pending,
           timeline: r.timeline.slice(-TIMELINE_KEEP),
@@ -273,6 +278,8 @@ module.exports = function createGuess(ctx) {
       phase: r.phase,
       round: r.round,
       seat,
+      solo: !!r.solo,
+      soloMode: r.soloMode || '',
       me: me ? { name: me.name, seat: me.seat } : null,
       opponent: opp ? { name: opp.name, seat: opp.seat, online: isOnline(opp) } : null,
       users: r.users.map((u) => ({
@@ -754,6 +761,70 @@ module.exports = function createGuess(ctx) {
     return json(res, { error: '没有这个「猜词」接口' });
   }
 
+  /* ================= 单人：和鱼玩 =================
+     把鱼放到第二个座位，复用同一套房间规则；双人房间完全不受影响。
+     鱼由 server.js 的 game-ai 进程内循环驱动，这里只负责落座与状态。 */
+  function solo(info) {
+    const i = info && typeof info === 'object' ? info : {};
+    const code = normCode(i.code);
+    const pid = cleanStr(i.pid, 40);
+    const botPid = cleanStr(i.botPid || 'mobile-guess-fish', 40);
+    const botName = cleanStr(i.botName || '小鱼', 12) || '小鱼';
+    if (!CODE_RE.test(code)) return { error: '房间号只能是 1–12 位字母、数字、下划线或横杠' };
+    if (!pid) return { error: '缺少客户端标识，刷新一下再试' };
+    if (pid === botPid) return { error: '客户端标识和陪玩重名了' };
+
+    const r = loadRoom(code);
+    const now = Date.now();
+    /* 真人对真人优先：房间里已经有别的人就不抢座位 */
+    const others = r.users.filter((u) => u.pid !== pid && u.pid !== botPid &&
+      now - (Number(u.lastSeen) || 0) < 10 * 60 * 1000);
+    if (others.length) return { error: '房间 ' + code + ' 已经有别人了，换一间或点「随机开一间」' };
+
+    const humanName = cleanStr(i.name, 12) || '玩家';
+    const wasSolo = !!(r.solo && r.users.some((u) => u.pid === botPid));
+    r.users = r.users.filter((u) => u.pid === pid || u.pid === botPid);
+
+    let me = r.users.find((u) => u.pid === pid);
+    if (me) { me.name = humanName; me.lastSeen = now; }
+    else { me = { pid, uid: '', name: humanName, seat: 0, lastSeen: now, hits: {} }; r.users.push(me); }
+
+    let bot = r.users.find((u) => u.pid === botPid);
+    if (bot) { bot.name = botName; bot.lastSeen = now; }
+    else { bot = { pid: botPid, uid: '', name: botName, seat: 1, lastSeen: now, hits: {} }; r.users.push(bot); }
+
+    r.users = [me, bot];
+    r.users.forEach((u, idx) => { u.seat = idx; });
+
+    /* 刷新页面时保留进行中的对局；刚开或上一局已结束则直接开新局 */
+    if (!wasSolo || r.phase === 'lobby' || r.phase === 'over') {
+      resetGame(r, false);
+      r.ready = [true, true];
+      r.startedAt = Date.now();
+      r.overAt = 0;
+      r.reqContinue = false;
+      pushLog(r, botName + '坐下陪你玩（' + (i.aiReady ? 'AI' : '简易模式') + '）');
+    }
+
+    r.solo = true;
+    r.soloMode = i.aiReady ? 'ai' : 'simple';
+    r.lastAt = now;
+    touch(r);
+    return { ok: true, code, seat: me.seat, aiReady: !!i.aiReady, state: viewFor(r, pid) };
+  }
+
+  /* 模型失败时由 game-ai 回调，让页面明确看到「已切简易模式」 */
+  function setSoloMode(code, mode) {
+    const key = normCode(code);
+    const r = rooms.get(key) || loadRoom(key);
+    if (!r || !r.solo) return;
+    const m = mode === 'ai' ? 'ai' : 'simple';
+    if (r.soloMode === m) return;
+    r.soloMode = m;
+    pushLog(r, m === 'ai' ? '小鱼切回 AI 模式' : '模型调用失败，小鱼切到简易模式');
+    touch(r);
+  }
+
   /* 在线状态兜底广播 + 空房间回收 */
   setInterval(() => {
     const now = Date.now();
@@ -767,5 +838,5 @@ module.exports = function createGuess(ctx) {
     }
   }, 3000).unref();
 
-  return { api };
+  return { api, solo, setSoloMode };
 };

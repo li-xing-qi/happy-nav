@@ -198,6 +198,19 @@ const SOUP = require('./soup.js')({
 /* 「猜词」：两人各写一个词，轮流提问 / 猜词；独立房间服务，零依赖 */
 const GUESS = require('./guess.js')({ DATA, json, readBody, normCode });
 
+/* 手机端陪玩：猜词 / 五子棋都以普通玩家身份走本机接口，
+   有 API 时交给模型，没配置或调用失败时自动走本地降级。 */
+const GAME_AI = require('./game-ai.js')({
+  baseUrl: 'http://127.0.0.1:' + PORT,
+  ai: {
+    quickChat: (sys, user, ms) => AI_HOOK.quickChat(sys, user, ms),
+    hasLlm: () => AI_HOOK.hasLlm(),
+  },
+  log: (msg) => console.log('     [陪玩] ' + msg),
+  onGuessMode: (code, mode) => GUESS.setSoloMode(code, mode),
+  onGoMode: (code, mode) => setGoSoloMode(code, mode),
+});
+
 /* 「并肩割草」：游戏本体在 public/survivor/，这两个模块是适配层与联机房间 */
 const SURVIVOR = require('./survivor.js')({
   DATA, json, readBody,
@@ -1083,6 +1096,8 @@ function loadGo(code) {
       room.ready = Array.isArray(j.ready) ? [!!j.ready[0], !!j.ready[1]] : [false, false];
       room.undoUsed = Array.isArray(j.undoUsed) ? [Math.min(GO_UNDO_LIMIT, j.undoUsed[0] || 0), Math.min(GO_UNDO_LIMIT, j.undoUsed[1] || 0)] : [0, 0];
       room.lastResult = (j.lastResult && typeof j.lastResult === 'object') ? j.lastResult : null;
+      room.solo = !!j.solo;
+      room.soloMode = (j.soloMode === 'ai' || j.soloMode === 'simple') ? j.soloMode : '';
       // 恢复成员，但不恢复在线状态：lastSeen 设 0，
       // 让他们下次进房时被当成"回来"，而不是"一直在线"
       if (Array.isArray(j.users)) {
@@ -1112,7 +1127,7 @@ function saveGo(room) {
   clearTimeout(goSaveTimers.get(room.code));
   goSaveTimers.set(room.code, setTimeout(() => {
     goSaveTimers.delete(room.code);
-    try { fs.writeFileSync(goPath(room.code), JSON.stringify({ board: room.board, turn: room.turn, winner: room.winner, winLine: room.winLine, moves: room.moves, hostSeat: room.hostSeat, blackSeat: room.blackSeat, rule: room.rule, ruleLocked: room.ruleLocked, swapPending: room.swapPending, hostReq: room.hostReq, rps: room.rps, chat: room.chat.slice(-200), ready: room.ready, undoUsed: room.undoUsed, lastResult: room.lastResult || null,
+    try { fs.writeFileSync(goPath(room.code), JSON.stringify({ board: room.board, turn: room.turn, winner: room.winner, winLine: room.winLine, moves: room.moves, hostSeat: room.hostSeat, blackSeat: room.blackSeat, rule: room.rule, ruleLocked: room.ruleLocked, swapPending: room.swapPending, hostReq: room.hostReq, rps: room.rps, chat: room.chat.slice(-200), ready: room.ready, undoUsed: room.undoUsed, lastResult: room.lastResult || null, solo: !!room.solo, soloMode: room.soloMode || '',
       // 存成员身份（只存 pid/name/seat，不存 lastSeen）
       users: room.users.map(u => ({ pid: u.pid, name: u.name, seat: u.seat })) })); }
     catch (e) { console.error('[go save]', room.code, e.message); }
@@ -1162,11 +1177,23 @@ function goView(room) {
     swapPending: room.swapPending, hostReq: room.hostReq, rps: room.rps, chat: room.chat,
     ready: room.ready, undoUsed: room.undoUsed, undoLimit: GO_UNDO_LIMIT,
     lastResult: room.lastResult || null,
+    solo: !!room.solo, soloMode: room.soloMode || '',
     undoPending: room.undoPending ? { seat: room.undoPending.seat, name: room.undoPending.name, at: room.undoPending.at } : null };
 }
 function goBroadcast(room, ev, data) {
   const payload = 'event: ' + ev + '\ndata: ' + JSON.stringify(data) + '\n\n';
   for (const s of room.subs) { try { s.res.write(payload); } catch (e) {} }
+}
+/* 模型失败时由 game-ai 回调，让棋盘状态栏显示「简易模式」 */
+function setGoSoloMode(code, mode) {
+  const room = goRooms.get(code);
+  if (!room || !room.solo) return;
+  const m = mode === 'ai' ? 'ai' : 'simple';
+  if (room.soloMode === m) return;
+  room.soloMode = m;
+  room.rev++;
+  saveGo(room);
+  goBroadcast(room, 'board', goView(room));
 }
 function goTick() {
   const now = Date.now();
@@ -1302,6 +1329,29 @@ const server = http.createServer(safe(async (req, res) => {
 
   /* ---------- 「海龟汤」API ---------- */
   if (p.startsWith('/api/soup/')) return SOUP.api(req, res, u, p);
+
+  /* ---------- 「猜词」单人：和鱼玩 ----------
+     不走双人进入流程，直接把鱼放进第二个座位并开始写词。 */
+  if (p === '/api/guess/solo') {
+    const b = await readBody(req);
+    const humanPid = String(b.pid || '').slice(0, 40);
+    const out = GUESS.solo({
+      code: normCode(b.code),
+      pid: humanPid,
+      name: String(b.name || ''),
+      botPid: 'mobile-guess-fish',
+      botName: '小鱼',
+      aiReady: AI_HOOK.hasLlm(),
+    });
+    if (out && out.ok) {
+      GAME_AI.ensureGuess({
+        code: out.code, humanPid,
+        botPid: 'mobile-guess-fish', botName: '小鱼',
+        aiReady: out.aiReady,
+      });
+    }
+    return json(res, out || { error: '进不去' });
+  }
 
   /* ---------- 「猜词」API：写词 / 提问 / 回答 / 猜词 / 判定 / 加赛 / SSE ---------- */
   if (p.startsWith('/api/guess/')) return GUESS.api(req, res, u, p);
@@ -1662,6 +1712,57 @@ const server = http.createServer(safe(async (req, res) => {
 
   /* 五子棋逻辑在模块作用域定义（loadGo / goRooms / goTick 等），以下仅做路由分发。 */
 
+  /* ===== 单人：和鱼下棋 =====
+     鱼坐 1 号位，真人固定执黑先手；规则直接锁定为「固定先后手」，
+     这样不用等另一个客户端点规则，单人就能开局。 */
+  if (p === '/api/go/solo') {
+    const b = await readBody(req);
+    const code = normCode(b.code);
+    const pid = String(b.pid || '').slice(0, 40);
+    const botPid = 'mobile-go-fish';
+    if (!CODE_RE.test(code)) return json(res, { error: '房间号只能是 1–12 位字母、数字、下划线或横杠' });
+    if (!pid) return json(res, { error: '缺少客户端标识，刷新一下再试' });
+    if (pid === botPid) return json(res, { error: '客户端标识和陪玩重名了' });
+
+    const room = loadGo(code);
+    const now = Date.now();
+    const others = room.users.filter(x => x.pid !== pid && x.pid !== botPid &&
+      now - (Number(x.lastSeen) || 0) < 10 * 60 * 1000);
+    if (others.length) return json(res, { error: `房间 ${code} 已经有别人了，换一间再和鱼玩` });
+
+    const humanName = String(b.name || '玩家').slice(0, 12) || '玩家';
+    const kept = room.users.filter(x => x.pid === pid || x.pid === botPid);
+    const wasSolo = !!(room.solo && kept.some(x => x.pid === botPid));
+    let me = kept.find(x => x.pid === pid);
+    if (me) { me.name = humanName; me.lastSeen = now; }
+    else me = { pid, name: humanName, seat: 0, lastSeen: now };
+    let bot = kept.find(x => x.pid === botPid);
+    if (bot) { bot.name = '小鱼'; bot.lastSeen = now; }
+    else bot = { pid: botPid, name: '小鱼', seat: 1, lastSeen: now };
+    room.users = [me, bot];
+    room.users.forEach((u, i) => { u.seat = i; });
+
+    room.hostSeat = 0;
+    room.blackSeat = 0;
+    room.rule = 'fixed';
+    room.ruleLocked = true;
+    room.turn = 0;
+    /* 刷新页面保留进行中的棋局；刚开或上一局已结束则重新摆盘 */
+    if (!wasSolo || room.winner !== -1 || room.moves.length === 0) goNewRound(room);
+    room.solo = true;
+    room.soloMode = AI_HOOK.hasLlm() ? 'ai' : 'simple';
+    room.lastAt = now;
+    room.rev++;
+    saveGo(room);
+    goBroadcast(room, 'ready', { ready: room.ready, started: true });
+    goBroadcast(room, 'board', goView(room));
+
+    GAME_AI.ensureGo({ code, botPid, botName: '小鱼', botSeat: 1, aiReady: AI_HOOK.hasLlm() });
+    return json(res, Object.assign({
+      seat: me.seat, name: me.name, peer: peerOf(room, me),
+      members: room.users.map(x => x.name), aiReady: AI_HOOK.hasLlm(),
+    }, goView(room)));
+  }
   if (p === '/api/go/enter') {
     const b = await readBody(req);
     const code = normCode(b.code);

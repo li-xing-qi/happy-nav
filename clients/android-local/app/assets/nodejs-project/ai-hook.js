@@ -808,6 +808,14 @@ function parseJsonLoose(text) {
   try { return JSON.parse(t.slice(a, b + 1)); } catch (e) { return null; }
 }
 
+/** 游戏陪玩用：当前是否已配置 API（配置是热读取的，改了下一轮就生效） */
+function hasLlm() {
+  try {
+    const cfg = ctx && ctx.getLlm ? ctx.getLlm() : null;
+    return !!(cfg && cfg.key);
+  } catch (e) { return false; }
+}
+
 /** info: { kind:'answer'|'judge', question|guess, puzzle:{...} } */
 async function soupAnswer(info) {
   const i = info && typeof info === 'object' ? info : {};
@@ -1045,6 +1053,9 @@ module.exports = {
   lxWord,
   soupAnswer,
   survivorIntent,
+  /* 猜词 / 五子棋陪玩直接复用这两项：无 key 返回 ''，调用方走本地降级 */
+  quickChat,
+  hasLlm,
   SCENES,
   sceneOf,
   /* 供本地单测直接调：scope 不给就默认与鱼 0000 房 */

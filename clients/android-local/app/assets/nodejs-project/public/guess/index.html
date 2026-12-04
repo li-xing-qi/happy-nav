@@ -50,6 +50,7 @@
   .jbtn:hover{opacity:.9;}
   .jbtn:active{transform:scale(.99);}
   .jbtn:disabled{opacity:.45;cursor:default;}
+  .jbtn.solo{margin-top:8px;background:#f2f6ff;color:#24528f;border:1px solid #d6e2f7;}
   .jrow{margin-top:13px;display:flex;justify-content:space-between;align-items:center;gap:10px;}
   .jlink{background:none;border:none;padding:0;font-size:12.5px;color:var(--ink-2);text-decoration:none;letter-spacing:.03em;}
   .jlink:hover{color:var(--ink);}
@@ -281,6 +282,7 @@
     </div>
 
     <button id="enterBtn" class="jbtn">进房间</button>
+    <button id="soloBtn" class="jbtn solo" type="button">和鱼玩 · 单人开局</button>
     <div class="jrow">
       <button id="randBtn" class="jlink" type="button">随机开一间</button>
       <a class="jlink" href="/">返回首页</a>
@@ -437,32 +439,48 @@
     $('roomIn').focus();
   };
 
-  async function enterRoom() {
+  var SOLO_ROOM = qs.get('solo') === '1';
+
+  async function enterRoom(solo) {
     var code = $('roomIn').value.trim().toUpperCase();
     await accountReady;
+    if (!code && solo) {
+      var s = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      for (var i = 0; i < 5; i++) code += s[Math.floor(Math.random() * s.length)];
+      $('roomIn').value = code;
+    }
     if (!code) return jmsg('先填个房间号，或者点「随机开一间」');
     $('enterBtn').disabled = true;
-    jmsg('正在连接…', true);
-    fetch('/api/guess/enter', {
+    $('soloBtn').disabled = true;
+    jmsg(solo ? '小鱼正在入座…' : '正在连接…', true);
+    fetch(solo ? '/api/guess/solo' : '/api/guess/enter', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ code: code, name: ACCOUNT_NAME, pid: PID })
     }).then(function (r) { return r.json(); }).then(function (r) {
       $('enterBtn').disabled = false;
+      $('soloBtn').disabled = false;
       if (!r || r.error) return jmsg((r && r.error) || '进不去，检查一下网络');
       CODE = r.state.code;
-      history.replaceState(null, '', '/guess?room=' + encodeURIComponent(CODE));
+      SOLO_ROOM = !!solo;
+      history.replaceState(null, '', '/guess?room=' + encodeURIComponent(CODE) + (solo ? '&solo=1' : ''));
       $('join').classList.add('hidden');
       $('room').classList.remove('hidden');
       $('codeTxt').textContent = CODE;
       applyState(r.state);
       connect();
+      if (solo) {
+        toast(r.aiReady ? '小鱼已入座，开始写词吧' : '没配置 API，小鱼用简易模式陪你玩', 3600);
+      }
     }).catch(function () {
       $('enterBtn').disabled = false;
+      $('soloBtn').disabled = false;
       jmsg('连不上服务器，检查一下网络');
     });
   }
-  $('enterBtn').onclick = enterRoom;
+  $('enterBtn').onclick = function () { enterRoom(SOLO_ROOM); };
+  $('soloBtn').onclick = function () { enterRoom(true); };
+  if (SOLO_ROOM && qs.get('room')) setTimeout(function () { enterRoom(true); }, 0);
 
   /* ---------------- 加入页房间列表 ---------------- */
   function loadRooms() {
@@ -722,8 +740,10 @@
       ? '<b class="' + (st.phase === 'over' ? '' : 'mine') + '">' + esc(st.oppWord) + '</b>'
       : '<b class="muted">？？？</b>';
 
+    var soloTag = st.solo ? (' · 小鱼（' + (st.soloMode === 'ai' ? 'AI' : '简易模式') + '）') : '';
+
     return '<section class="status">' +
-      '<div class="kicker">第 ' + (st.round || 1) + ' 局 · ' + (PHASE_CN[st.phase] || '') + '</div>' +
+      '<div class="kicker">第 ' + (st.round || 1) + ' 局 · ' + (PHASE_CN[st.phase] || '') + soloTag + '</div>' +
       '<h2 class="stitle">' + esc(title) + '</h2>' +
       '<p class="sdesc">' + esc(desc) + '</p>' +
       '<div class="wordline"><span>我的词</span>' + (st.myWord ? '<b class="mine">' + myWord + '</b>' : myWord) +
