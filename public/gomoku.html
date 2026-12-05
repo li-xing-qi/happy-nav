@@ -803,6 +803,186 @@ html[data-go-scene="sky"] #gb .m-c1,html[data-go-scene="sky"] #gb .m-c2{opacity:
   #gb .bgb i,#gb .bgp i,#gb .bgm>*{animation:none !important;}
 }
 </style>
+
+<style id="go-v8-style">
+/* ============================================================
+   v8 · 2026-12-05
+   ① 棋盘去掉塑料感：边框 + 凹陷盘面 + 刻线高光 + 强纹理 + 厚度台阶；五种材质差别拉开
+   ② 顶栏：标题和按钮一行（按钮放大到 38），好感行独占一行并自动循环滚动
+   ============================================================ */
+
+/* ================= 棋盘 ================= */
+.board{
+  border:none;border-radius:10px;
+  --bd-frame:rgba(255,252,244,.50);
+  --bd-frame-edge:rgba(88,64,32,.36);
+  --bd-hi:rgba(255,255,255,.62);
+  --bd-vig:rgba(74,52,22,.30);
+  --grid:rgba(66,44,18,.60);
+  --grid-hi:rgba(255,248,232,.44);
+  --bd-bg:
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='520' height='520'><filter id='a' x='0' y='0' width='100%' height='100%'><feTurbulence type='fractalNoise' baseFrequency='0.008 0.52' numOctaves='4' seed='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.44  0 0 0 0 0.31  0 0 0 0 0.16  0 0 0 0.72 -0.20'/></filter><rect width='520' height='520' filter='url(%23a)'/></svg>"),
+    radial-gradient(150% 46% at 22% 0%,rgba(255,250,238,.78),transparent 58%),
+    linear-gradient(176deg,#f4e7d0,#e7d4b4 55%,#d5bd97);
+  --bd-e1:#c4ab83;--bd-e2:#a3895f;
+  /* 旧的 html[data-go-board=…] .board 优先级更高，这里必须 !important 才盖得住 */
+  background:var(--bd-bg) !important;
+  box-shadow:
+    inset 0 0 0 1px var(--bd-hi),
+    inset 0 0 36px 0 var(--bd-vig),
+    inset 0 0 0 9px var(--bd-frame),
+    inset 0 0 0 10px var(--bd-frame-edge),
+    inset 0 3px 8px 10px rgba(0,0,0,.22),
+    0 3px 0 var(--bd-e1),
+    0 7px 0 var(--bd-e2),
+    0 12px 18px rgba(18,12,4,.26),
+    0 28px 46px rgba(18,12,4,.30) !important;
+}
+/* 榧木：深浅对比明显的木纹 + 年轮色带 */
+html[data-go-board="wood"] .board{
+  --bd-bg:
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='600' height='600'><filter id='g' x='0' y='0' width='100%' height='100%'><feTurbulence type='fractalNoise' baseFrequency='0.005 0.40' numOctaves='5' seed='11' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.30  0 0 0 0 0.14  0 0 0 0 0.03  0 0 0 1.05 -0.28'/></filter><rect width='600' height='600' filter='url(%23g)'/></svg>"),
+    repeating-linear-gradient(1.4deg,rgba(112,58,16,.16) 0 1px,transparent 1px 9px),
+    repeating-linear-gradient(-0.9deg,rgba(255,232,190,.22) 0 2px,transparent 2px 17px),
+    radial-gradient(170% 44% at 18% 0%,rgba(255,236,196,.50),transparent 56%),
+    radial-gradient(150% 38% at 84% 100%,rgba(96,46,10,.34),transparent 58%),
+    linear-gradient(176deg,#e6bb78,#d19a52 52%,#b87c38);
+  --bd-frame:rgba(255,236,200,.34);
+  --bd-frame-edge:rgba(74,36,6,.46);
+  --bd-hi:rgba(255,240,208,.62);
+  --bd-vig:rgba(70,32,4,.42);
+  --grid:rgba(64,30,6,.68);
+  --grid-hi:rgba(255,236,196,.38);
+  --bd-e1:#a8702f;--bd-e2:#7d4d1c;
+}
+/* 青石板：深灰 + 亮颗粒 + 暗斑，网格改成浅色刻线 */
+html[data-go-board="stone"] .board{
+  --bd-bg:
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='300' height='300'><filter id='n' x='0' y='0' width='100%' height='100%'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' seed='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.90  0 0 0 0 0.93  0 0 0 0 0.92  0 0 0 0.9 -0.52'/></filter><rect width='300' height='300' filter='url(%23n)'/></svg>"),
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='400' height='400'><filter id='m' x='0' y='0' width='100%' height='100%'><feTurbulence type='fractalNoise' baseFrequency='0.02' numOctaves='4' seed='8' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.05  0 0 0 0 0.08  0 0 0 0 0.08  0 0 0 0.9 -0.25'/></filter><rect width='400' height='400' filter='url(%23m)'/></svg>"),
+    radial-gradient(140% 90% at 18% 6%,rgba(255,255,255,.22),transparent 52%),
+    linear-gradient(172deg,#7f8b88,#5d6966 55%,#434e4c);
+  --bd-frame:rgba(255,255,255,.14);
+  --bd-frame-edge:rgba(0,0,0,.50);
+  --bd-hi:rgba(255,255,255,.40);
+  --bd-vig:rgba(0,0,0,.48);
+  --grid:rgba(232,240,238,.62);
+  --grid-hi:rgba(0,0,0,.32);
+  --bd-e1:#3a4442;--bd-e2:#262e2c;
+}
+/* 青瓷：釉面高光带 + 开片纹 */
+html[data-go-board="celadon"] .board{
+  --bd-bg:
+    repeating-linear-gradient(58deg,rgba(18,92,80,.09) 0 1px,transparent 1px 23px),
+    repeating-linear-gradient(-34deg,rgba(18,92,80,.075) 0 1px,transparent 1px 31px),
+    repeating-linear-gradient(11deg,rgba(18,92,80,.06) 0 1px,transparent 1px 47px),
+    linear-gradient(112deg,transparent 34%,rgba(255,255,255,.44) 44%,transparent 54%),
+    radial-gradient(120% 70% at 18% 4%,rgba(255,255,255,.74),transparent 46%),
+    linear-gradient(172deg,#e2f2ea,#b2d6c8 50%,#7fb3a3);
+  --bd-frame:rgba(255,255,255,.46);
+  --bd-frame-edge:rgba(14,70,60,.42);
+  --bd-hi:rgba(255,255,255,.82);
+  --bd-vig:rgba(10,64,54,.38);
+  --grid:rgba(12,66,56,.62);
+  --grid-hi:rgba(255,255,255,.42);
+  --bd-e1:#5f9688;--bd-e2:#3f7266;
+}
+/* 墨玉：近黑底 + 白云纹 + 冷高光 */
+html[data-go-board="ink"] .board{
+  --bd-bg:
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='360' height='360'><filter id='k' x='0' y='0' width='100%' height='100%'><feTurbulence type='fractalNoise' baseFrequency='0.012' numOctaves='5' seed='5' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.80  0 0 0 0 0.88  0 0 0 0 0.90  0 0 0 1.15 -0.55'/></filter><rect width='360' height='360' filter='url(%23k)'/></svg>"),
+    linear-gradient(112deg,transparent 36%,rgba(255,255,255,.14) 45%,transparent 54%),
+    radial-gradient(130% 80% at 22% 6%,rgba(255,255,255,.18),transparent 48%),
+    linear-gradient(172deg,#2f393e,#1a2125 55%,#0e1316);
+  --bd-frame:rgba(255,255,255,.10);
+  --bd-frame-edge:rgba(0,0,0,.62);
+  --bd-hi:rgba(255,255,255,.28);
+  --bd-vig:rgba(0,0,0,.56);
+  --grid:rgba(214,228,232,.46);
+  --grid-hi:rgba(0,0,0,.42);
+  --bd-e1:#0c1114;--bd-e2:#05080a;
+}
+/* 刻线：暗线旁边压一条 1px 亮线，看起来是刻进木头里的 */
+.grid::after{
+  content:'';position:absolute;inset:0;pointer-events:none;
+  transform:translate3d(1px,1px,0);opacity:.62;clip-path:inset(0 1px 1px 0);
+  background:
+    repeating-linear-gradient(90deg,transparent 0 calc(100%/15 - 1px),var(--grid-hi) calc(100%/15 - 1px) calc(100%/15)),
+    repeating-linear-gradient(0deg,transparent 0 calc(100%/15 - 1px),var(--grid-hi) calc(100%/15 - 1px) calc(100%/15));
+}
+.grid .cell.star::after{width:8px;height:8px;}
+/* 棋子：接触阴影 + 投影 + 高光点 + 底部反光 */
+.stone{width:6.5%;height:6.5%;}
+.stone.b{
+  background:
+    radial-gradient(circle at 31% 26%,rgba(255,255,255,.80) 0 5%,rgba(255,255,255,.20) 12%,rgba(255,255,255,0) 22%),
+    radial-gradient(circle at 50% 50%,#3e3e42 0 46%,#19191c 74%,#060607 100%);
+  box-shadow:
+    0 1px 1px rgba(0,0,0,.55),
+    0 5px 9px -1px rgba(0,0,0,.50),
+    0 12px 20px -6px rgba(0,0,0,.38),
+    inset 0 -4px 6px rgba(0,0,0,.60),
+    inset 0 3px 4px rgba(255,255,255,.16);
+}
+.stone.w{
+  background:
+    radial-gradient(circle at 31% 26%,rgba(255,255,255,1) 0 7%,rgba(255,255,255,.35) 14%,rgba(255,255,255,0) 24%),
+    radial-gradient(circle at 50% 50%,#fefdfb 0 44%,#ebe7de 76%,#cbc4b5 100%);
+  border:none;
+  box-shadow:
+    0 1px 1px rgba(0,0,0,.40),
+    0 5px 9px -1px rgba(0,0,0,.34),
+    0 12px 20px -6px rgba(0,0,0,.26),
+    inset 0 -4px 7px rgba(120,106,84,.42),
+    inset 0 3px 4px rgba(255,255,255,.95);
+}
+html[data-go-board="ink"] .stone.b{
+  border:none;
+  box-shadow:
+    0 1px 1px rgba(0,0,0,.7),
+    0 5px 10px -1px rgba(0,0,0,.6),
+    0 0 0 1px rgba(214,228,232,.30),
+    inset 0 -4px 6px rgba(0,0,0,.60),
+    inset 0 3px 4px rgba(255,255,255,.20);
+}
+html[data-go-board="ink"] .stone.w{
+  box-shadow:
+    0 1px 1px rgba(0,0,0,.6),
+    0 5px 10px -1px rgba(0,0,0,.55),
+    0 12px 20px -6px rgba(0,0,0,.45),
+    inset 0 -4px 7px rgba(120,106,84,.42),
+    inset 0 3px 4px rgba(255,255,255,.95);
+}
+
+/* ================= 顶栏 ================= */
+header{
+  display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;
+  padding:calc(env(safe-area-inset-top) + 10px) 14px 8px;
+}
+header .back{order:1;width:38px;height:38px;border-radius:11px;font-size:16px;}
+header .rmeta{order:2;flex:1 1 auto;min-width:0;display:flex;align-items:baseline;gap:8px;}
+header .rmeta .rname{flex:0 0 auto;}
+header .rmeta .rsub{flex:1 1 auto;min-width:0;margin-top:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+header .hbtn{order:3;width:38px;height:38px;border-radius:11px;flex:0 0 auto;font-size:16px;}
+header .rmood{
+  order:4;flex:1 0 100%;margin-top:0;padding:1px 0;
+  display:flex;align-items:center;gap:7px;
+  font-size:12px;color:var(--ink-2);overflow:hidden;
+  -webkit-mask-image:linear-gradient(90deg,transparent 0,#000 3%,#000 95%,transparent 100%);
+  mask-image:linear-gradient(90deg,transparent 0,#000 3%,#000 95%,transparent 100%);
+}
+header .rmood .mdot{flex:0 0 auto;}
+header .rmood .mwrap{flex:1 1 auto;min-width:0;overflow:hidden;white-space:nowrap;}
+header .rmood .mtrack{display:inline-block;white-space:nowrap;animation:goMarquee 16s linear infinite;}
+header .rmood .mtrack>span{display:inline-block;padding-right:56px;}
+header .rmood .mcopy{display:none;}
+header .rmood.long .mcopy{display:inline-block;}
+@keyframes goMarquee{from{transform:translate3d(0,0,0);}to{transform:translate3d(-50%,0,0);}}
+header .rmood:hover .mtrack{animation-play-state:paused;}
+@media (prefers-reduced-motion: reduce){
+  header .rmood .mtrack{animation:none;}
+}
+</style>
 </head>
 <body>
 <!-- 进门页：主页背景（white / sky / sea，含循环视频层） -->
@@ -1963,6 +2143,29 @@ setInterval(loadMood, 60000);
       if(cur>seenN){ var d=cur-seenN; badge.textContent=d>99?'99+':String(d); }
       seenN=cur;
     }).observe(chatLog,{childList:true});
+  }
+
+  /* 好感行：挪出标题块、独占一行，文字自动循环滚动（不用手滑） */
+  var hdr=document.querySelector('#room header');
+  var moodRow=document.getElementById('moodRow'), moodTxt=document.getElementById('moodTxt');
+  if(hdr&&moodRow&&moodTxt&&!moodRow.querySelector('.mwrap')){
+    hdr.appendChild(moodRow);
+    var wrap=document.createElement('span'); wrap.className='mwrap';
+    var track=document.createElement('span'); track.className='mtrack';
+    moodRow.insertBefore(wrap,moodTxt);
+    wrap.appendChild(track); track.appendChild(moodTxt);
+    var copy=document.createElement('span'); copy.className='mcopy'; copy.setAttribute('aria-hidden','true');
+    track.appendChild(copy);
+    var syncMood=function(){
+      copy.textContent=moodTxt.textContent;
+      moodRow.classList.toggle('long',(track.scrollWidth/2)>wrap.clientWidth+4);
+    };
+    syncMood();
+    if(window.MutationObserver){
+      new MutationObserver(syncMood).observe(moodTxt,{childList:true,characterData:true,subtree:true});
+    }
+    setTimeout(syncMood,400);
+    window.addEventListener('resize',syncMood);
   }
 
   /* 进入对局后暂停进门页视频，省电省内存；回到进门页再恢复 */
