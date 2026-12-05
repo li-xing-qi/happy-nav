@@ -995,6 +995,61 @@ header .rmood:hover .mtrack{animation-play-state:paused;}
 .goset-opts.three{grid-template-columns:repeat(3,1fr) !important;}
 #goMusicTrackRow.hidden{display:none;}
 </style>
+
+<style id="go-v11-style">
+/* ============================================================
+   v11 · 顶栏收成一行：房间号 / 在线状态 / 心情 挤在同一条上，
+   心情做成会自己滚的小胶囊（不再独占一行），
+   邀请按钮挪到棋盘下方状态条右侧 —— 顶栏只剩 ♪ 和 ⚙，按钮 30px
+   ============================================================ */
+#room header{
+  flex-wrap:nowrap !important;
+  gap:6px !important;
+  align-items:center;
+  padding:calc(env(safe-area-inset-top) + 8px) 12px 6px !important;
+}
+#room header .back{width:32px !important;height:32px !important;border-radius:10px;font-size:15px;line-height:1;}
+#room header .rmeta{order:2;flex:0 1 auto;gap:6px;align-items:center;min-width:0;}
+#room header .rname{flex:0 1 auto;font-size:13.5px;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+#room header .rname b{font-size:11.5px;opacity:.7;font-weight:600;}
+#room header .rsub{flex:0 1 auto;font-size:11px;line-height:1.15;margin:0;max-width:78px;}
+#room header .rmood{
+  order:3;
+  flex:1 1 60px !important;
+  min-width:0;
+  height:24px;
+  margin:0 !important;
+  padding:0 9px 0 7px !important;
+  border-radius:999px;
+  background:rgba(255,255,255,.66);
+  box-shadow:inset 0 0 0 1px rgba(120,106,84,.13);
+  font-size:11px;
+  gap:5px;
+  -webkit-mask-image:none !important;
+  mask-image:none !important;
+}
+#room header .rmood.hidden{display:none !important;}
+/* 宽屏上别让它拉成一整条横幅，最宽 420px；按钮靠右 */
+#room header .rmood{max-width:min(46vw,420px);}
+#room header #goSetBtn{margin-left:auto;}
+#room header .rmood .mwrap{
+  -webkit-mask-image:linear-gradient(90deg,transparent 0,#000 5%,#000 95%,transparent 100%);
+  mask-image:linear-gradient(90deg,transparent 0,#000 5%,#000 95%,transparent 100%);
+}
+/* 文字短放得下就别滚，否则会自己滑出视野（只有 .long 才循环播放） */
+#room header .rmood:not(.long) .mtrack{animation:none !important;transform:none !important;}
+#room header .hbtn{order:4;width:30px !important;height:30px !important;border-radius:9px;font-size:14px;}
+/* 邀请：状态条右侧的小按钮 */
+.status .sbtn{
+  flex:0 0 auto;width:30px;height:30px;border-radius:9px;font-size:14px;
+  display:inline-flex;align-items:center;justify-content:center;
+  border:1px solid var(--line);background:#fff;color:var(--ink-2);cursor:pointer;
+}
+.status .sbtn:hover{background:var(--paper-2);color:var(--ink);}
+@media (max-width:345px){
+  #room header .rsub{display:none;}
+}
+</style>
 </head>
 <body>
 <!-- 进门页：主页背景（white / sky / sea，含循环视频层） -->
@@ -2226,9 +2281,16 @@ setInterval(loadMood, 60000);
     }).observe(chatLog,{childList:true});
   }
 
-  /* 好感行：挪出标题块、独占一行，文字自动循环滚动（不用手滑） */
+  /* 好感行：不再独占一行，收进顶栏当滚动胶囊；邀请按钮挪到状态条右侧 */
   var hdr=document.querySelector('#room header');
   var moodRow=document.getElementById('moodRow'), moodTxt=document.getElementById('moodTxt');
+  var infoBtn=document.getElementById('infoBtn');
+  var statusBox=document.querySelector('#room .status');
+  if(statusBox&&infoBtn&&infoBtn.parentNode!==statusBox){
+    infoBtn.classList.remove('hbtn'); infoBtn.classList.add('sbtn');
+    infoBtn.title='复制邀请链接，发给对方';
+    statusBox.appendChild(infoBtn);
+  }
   if(hdr&&moodRow&&moodTxt&&!moodRow.querySelector('.mwrap')){
     hdr.appendChild(moodRow);
     var wrap=document.createElement('span'); wrap.className='mwrap';
@@ -2239,7 +2301,11 @@ setInterval(loadMood, 60000);
     track.appendChild(copy);
     var syncMood=function(){
       copy.textContent=moodTxt.textContent;
-      moodRow.classList.toggle('long',(track.scrollWidth/2)>wrap.clientWidth+4);
+      var one=track.scrollWidth/2;
+      var isLong=one>wrap.clientWidth+4;
+      moodRow.classList.toggle('long',isLong);
+      /* 按字数给时长：一直匀速慢滚，长文本也不会越滚越快 */
+      if(isLong) track.style.animationDuration=Math.max(14,Math.round(one/22))+'s';
     };
     syncMood();
     if(window.MutationObserver){
