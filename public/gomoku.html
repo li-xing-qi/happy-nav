@@ -595,6 +595,214 @@ html[data-go-scene] #room{background:none !important;}
   .status{padding:11px 14px;}
 }
 </style>
+
+<style id="go-v7-style">
+/* ============================================================
+   v7 · 2026-12-05
+   ① 棋盘写实：木纹 / 石纹 / 釉面 / 墨玉 + 厚度 + 倒角 + 落影；棋子有高光和投影
+   ② 对局背景真正在动：光斑漂移呼吸、浮尘上升、竹竿摇、竹叶摆、云走、日晕呼吸
+   ③ 顶部「好感 / 心情」并到第二行，横向可滑动，不再单独占一行
+   ============================================================ */
+
+/* ================= 写实棋盘 ================= */
+.board{
+  border:none;border-radius:9px;
+  --bd-bg:linear-gradient(176deg,#fbfaf5,#eeebe2 60%,#e2ded2);
+  --bd-hi:rgba(255,255,255,.85);
+  --bd-rim:rgba(110,100,84,.20);
+  --bd-vig:rgba(86,76,58,.12);
+  --bd-e1:#d6d0c2;--bd-e2:#b9b2a2;
+  background:var(--bd-bg);
+  box-shadow:
+    inset 0 0 0 1px var(--bd-hi),
+    inset 0 0 0 3px var(--bd-rim),
+    inset 0 0 40px var(--bd-vig),
+    inset 0 2px 1px var(--bd-hi),
+    0 2px 0 var(--bd-e1),
+    0 5px 0 var(--bd-e2),
+    0 8px 14px rgba(22,14,4,.20),
+    0 22px 40px rgba(22,14,4,.24);
+}
+/* 榧木：横向木纹 + 年轮弧 + 厚度 */
+html[data-go-board="wood"]{--grid:rgba(88,48,18,.52);}
+html[data-go-board="wood"] .board{
+  --bd-bg:
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='420' height='420'><filter id='g' x='0' y='0' width='100%' height='100%'><feTurbulence type='fractalNoise' baseFrequency='0.011 0.58' numOctaves='4' seed='7' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.34  0 0 0 0 0.19  0 0 0 0 0.06  0 0 0 0.72 0'/></filter><rect width='420' height='420' filter='url(%23g)'/></svg>"),
+    repeating-linear-gradient(1.2deg,rgba(118,66,22,.11) 0 1px,transparent 1px 7px),
+    repeating-linear-gradient(-0.8deg,rgba(255,238,204,.18) 0 2px,transparent 2px 13px),
+    radial-gradient(130% 62% at 28% 0%,rgba(255,240,208,.38),transparent 60%),
+    linear-gradient(176deg,#edcb90,#dcae6d 55%,#cc9a57);
+  --bd-hi:rgba(255,242,214,.55);
+  --bd-rim:rgba(92,48,14,.30);
+  --bd-vig:rgba(80,40,8,.32);
+  --bd-e1:#ad773b;--bd-e2:#865627;
+}
+/* 石板：细颗粒 + 斑驳 */
+html[data-go-board="stone"]{--grid:rgba(44,58,56,.50);}
+html[data-go-board="stone"] .board{
+  --bd-bg:
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='260' height='260'><filter id='n' x='0' y='0' width='100%' height='100%'><feTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' seed='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.15  0 0 0 0 0.19  0 0 0 0 0.19  0 0 0 0.45 0'/></filter><rect width='260' height='260' filter='url(%23n)'/></svg>"),
+    radial-gradient(140% 92% at 20% 8%,rgba(255,255,255,.32),transparent 55%),
+    linear-gradient(172deg,#d6dcd9,#b3beba 58%,#97a5a0);
+  --bd-hi:rgba(255,255,255,.48);
+  --bd-rim:rgba(36,50,48,.32);
+  --bd-vig:rgba(26,40,38,.36);
+  --bd-e1:#7b8884;--bd-e2:#596562;
+}
+/* 青瓷：釉面高光 + 极淡开片 */
+html[data-go-board="celadon"]{--grid:rgba(22,84,74,.48);}
+html[data-go-board="celadon"] .board{
+  --bd-bg:
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='300' height='300'><filter id='m' x='0' y='0' width='100%' height='100%'><feTurbulence type='fractalNoise' baseFrequency='0.018' numOctaves='3' seed='11' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.10  0 0 0 0 0.36  0 0 0 0 0.32  0 0 0 0.30 0'/></filter><rect width='300' height='300' filter='url(%23m)'/></svg>"),
+    repeating-linear-gradient(58deg,rgba(30,104,92,.055) 0 1px,transparent 1px 19px),
+    repeating-linear-gradient(-34deg,rgba(30,104,92,.045) 0 1px,transparent 1px 23px),
+    radial-gradient(130% 82% at 22% 6%,rgba(255,255,255,.58),transparent 52%),
+    linear-gradient(172deg,#e6f4ef,#beded3 52%,#98c7ba);
+  --bd-hi:rgba(255,255,255,.72);
+  --bd-rim:rgba(20,84,72,.28);
+  --bd-vig:rgba(14,70,60,.32);
+  --bd-e1:#7cb1a3;--bd-e2:#578d7f;
+}
+/* 墨玉：深底云纹 + 冷高光 */
+html[data-go-board="ink"]{--grid:rgba(226,236,240,.34);}
+html[data-go-board="ink"] .board{
+  --bd-bg:
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='320' height='320'><filter id='k' x='0' y='0' width='100%' height='100%'><feTurbulence type='fractalNoise' baseFrequency='0.014' numOctaves='4' seed='5' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.72  0 0 0 0 0.82  0 0 0 0 0.86  0 0 0 0.20 0'/></filter><rect width='320' height='320' filter='url(%23k)'/></svg>"),
+    radial-gradient(130% 80% at 24% 8%,rgba(255,255,255,.15),transparent 50%),
+    linear-gradient(172deg,#3a454b,#222b30 55%,#151c20);
+  --bd-hi:rgba(255,255,255,.16);
+  --bd-rim:rgba(0,0,0,.48);
+  --bd-vig:rgba(0,0,0,.46);
+  --bd-e1:#10161a;--bd-e2:#070b0d;
+}
+/* 星位：实心小圆点，略大 */
+.grid .cell.star::after{width:7px;height:7px;}
+/* 棋子：黑子像黑曜石，白子像蛤碁石 */
+.stone{width:6.4%;height:6.4%;}
+.stone.b{
+  background:
+    radial-gradient(circle at 33% 27%,rgba(255,255,255,.62) 0 7%,rgba(255,255,255,0) 24%),
+    radial-gradient(circle at 50% 50%,#3c3c40 0 48%,#17171a 76%,#070708 100%);
+  box-shadow:0 3px 7px rgba(0,0,0,.46),0 1px 2px rgba(0,0,0,.42),
+    inset 0 -3px 5px rgba(0,0,0,.55),inset 0 2px 3px rgba(255,255,255,.14);
+}
+.stone.w{
+  background:
+    radial-gradient(circle at 33% 27%,rgba(255,255,255,1) 0 9%,rgba(255,255,255,0) 28%),
+    radial-gradient(circle at 50% 50%,#fdfcf9 0 46%,#e9e5dc 78%,#cdc6b8 100%);
+  border:none;
+  box-shadow:0 3px 7px rgba(0,0,0,.34),0 1px 2px rgba(0,0,0,.26),
+    inset 0 -3px 6px rgba(120,108,88,.38),inset 0 2px 3px rgba(255,255,255,.95);
+}
+html[data-go-board="ink"] .stone.b{
+  border:none;
+  box-shadow:0 3px 8px rgba(0,0,0,.62),0 0 0 1px rgba(220,232,236,.26),
+    inset 0 -3px 5px rgba(0,0,0,.55),inset 0 2px 3px rgba(255,255,255,.18);
+}
+html[data-go-board="ink"] .stone.w{
+  box-shadow:0 3px 8px rgba(0,0,0,.60),0 1px 2px rgba(0,0,0,.5),
+    inset 0 -3px 6px rgba(120,108,88,.38),inset 0 2px 3px rgba(255,255,255,.95);
+}
+.turn.b{background:
+    radial-gradient(circle at 33% 27%,rgba(255,255,255,.62) 0 7%,rgba(255,255,255,0) 24%),
+    radial-gradient(circle at 50% 50%,#3c3c40 0 48%,#17171a 76%,#070708 100%);
+  box-shadow:0 2px 5px rgba(0,0,0,.36),inset 0 -2px 4px rgba(0,0,0,.5);}
+.turn.w{background:
+    radial-gradient(circle at 33% 27%,rgba(255,255,255,1) 0 9%,rgba(255,255,255,0) 28%),
+    radial-gradient(circle at 50% 50%,#fdfcf9 0 46%,#e9e5dc 78%,#cdc6b8 100%);
+  border:none;box-shadow:0 2px 5px rgba(0,0,0,.28),inset 0 -2px 4px rgba(120,108,88,.34);}
+
+/* ================= 顶部：好感 / 心情并到第二行，可横向滑动 ================= */
+header{padding-bottom:8px;}
+.rmeta{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:10px;row-gap:1px;align-items:center;}
+.rname{grid-column:1 / -1;}
+.rsub{grid-column:1;margin-top:0;white-space:nowrap;}
+.rmood{grid-column:2;margin-top:0;min-width:0;gap:6px;
+  overflow-x:auto;overflow-y:hidden;white-space:nowrap;text-overflow:clip;
+  -webkit-overflow-scrolling:touch;scrollbar-width:none;
+  -webkit-mask-image:linear-gradient(90deg,#000 0,#000 88%,transparent 100%);
+  mask-image:linear-gradient(90deg,#000 0,#000 88%,transparent 100%);}
+.rmood::-webkit-scrollbar{display:none;}
+.rmood .mdot{flex:0 0 auto;}
+.rmood #moodTxt{flex:0 0 auto;}
+
+/* ================= 对局背景：真正在动 ================= */
+#gb .bgb i{animation:gbBlob 19s ease-in-out infinite alternate,gbBreath 7s ease-in-out infinite alternate;}
+#gb .bgb .b2{animation-duration:23s,9s;animation-delay:-6s,-3s;}
+#gb .bgb .b3{animation-duration:27s,11s;animation-delay:-11s,-5s;}
+@keyframes gbBlob{from{transform:translate3d(-9%,-6%,0) scale(1);}to{transform:translate3d(10%,7%,0) scale(1.22);}}
+@keyframes gbBreath{from{opacity:.70;}to{opacity:1;}}
+#gb .bgp i{width:6px;height:6px;opacity:.5;animation:gbFloat 15s linear infinite;}
+#gb .bgp i:nth-child(7){left:22%;top:82%;animation-duration:18s;animation-delay:-5s;}
+#gb .bgp i:nth-child(8){left:41%;top:38%;animation-duration:13s;animation-delay:-8s;}
+#gb .bgp i:nth-child(9){left:58%;top:76%;animation-duration:17s;animation-delay:-2s;}
+#gb .bgp i:nth-child(10){left:74%;top:12%;animation-duration:14s;animation-delay:-11s;}
+@keyframes gbFloat{
+  0%{transform:translate3d(0,0,0);opacity:0;}
+  10%{opacity:.5;}
+  45%{transform:translate3d(-26px,-70px,0);}
+  70%{transform:translate3d(18px,-130px,0);}
+  90%{opacity:.4;}
+  100%{transform:translate3d(-10px,-190px,0);opacity:0;}
+}
+/* 竹竿轻摇 */
+html[data-go-scene="bamboo"] #gb .m-s1,html[data-go-scene="bamboo"] #gb .m-s2,
+html[data-go-scene="bamboo"] #gb .m-s3,html[data-go-scene="bamboo"] #gb .m-s4{
+  transform-origin:50% 100%;animation:gbSway 8s ease-in-out infinite alternate;}
+html[data-go-scene="bamboo"] #gb .m-s2{animation-duration:10s;animation-delay:-3s;}
+html[data-go-scene="bamboo"] #gb .m-s3{animation-duration:9s;animation-delay:-5s;}
+html[data-go-scene="bamboo"] #gb .m-s4{animation-duration:11s;animation-delay:-2s;}
+@keyframes gbSway{from{transform:rotate(-1.1deg);}to{transform:rotate(1.3deg);}}
+/* 竹叶摆动：各自基准角度存进 --r */
+html[data-go-scene="bamboo"] #gb .m-l1{--r:18deg;}
+html[data-go-scene="bamboo"] #gb .m-l2{--r:-8deg;}
+html[data-go-scene="bamboo"] #gb .m-l3{--r:34deg;}
+html[data-go-scene="bamboo"] #gb .m-l4{--r:196deg;}
+html[data-go-scene="bamboo"] #gb .m-l5{--r:168deg;}
+html[data-go-scene="bamboo"] #gb .m-l6{--r:214deg;}
+html[data-go-scene="bamboo"] #gb .m-l1,html[data-go-scene="bamboo"] #gb .m-l2,
+html[data-go-scene="bamboo"] #gb .m-l3,html[data-go-scene="bamboo"] #gb .m-l4,
+html[data-go-scene="bamboo"] #gb .m-l5,html[data-go-scene="bamboo"] #gb .m-l6{
+  transform-origin:0 50%;animation:gbLeaf 5.2s ease-in-out infinite alternate;}
+html[data-go-scene="bamboo"] #gb .m-l2{animation-duration:6.3s;animation-delay:-1.7s;}
+html[data-go-scene="bamboo"] #gb .m-l3{animation-duration:4.6s;animation-delay:-2.9s;}
+html[data-go-scene="bamboo"] #gb .m-l4{animation-duration:5.8s;animation-delay:-0.8s;}
+html[data-go-scene="bamboo"] #gb .m-l5{animation-duration:6.9s;animation-delay:-3.4s;}
+html[data-go-scene="bamboo"] #gb .m-l6{animation-duration:4.9s;animation-delay:-2.2s;}
+@keyframes gbLeaf{
+  from{transform:rotate(var(--r)) translate3d(0,0,0);}
+  to{transform:rotate(calc(var(--r) + 9deg)) translate3d(3px,5px,0);}
+}
+/* 云慢慢飘 */
+html[data-go-scene="sky"] #gb .m-c1,html[data-go-scene="sky"] #gb .m-c2,
+html[data-go-scene="sky"] #gb .m-c3{animation:gbCloud 26s ease-in-out infinite alternate;}
+html[data-go-scene="sky"] #gb .m-c2{animation-duration:34s;animation-delay:-9s;}
+html[data-go-scene="sky"] #gb .m-c3{animation-duration:42s;animation-delay:-17s;}
+@keyframes gbCloud{from{transform:translate3d(-7%,0,0);}to{transform:translate3d(7%,-1.5%,0);}}
+/* 朱红日晕呼吸 */
+html[data-go-scene="paper"] #gb .m-sun{animation:gbSun 9s ease-in-out infinite alternate;}
+@keyframes gbSun{from{transform:scale(1);opacity:.72;}to{transform:scale(1.13);opacity:1;}}
+
+/* 母题再提一档存在感：手机上一眼看得出是什么场景 */
+html[data-go-scene="white"]{--gb-c1:rgba(146,194,238,.58);--gb-c2:rgba(246,204,158,.46);--gb-c3:rgba(186,212,236,.54);}
+html[data-go-scene="bamboo"] #gb .m-s1,html[data-go-scene="bamboo"] #gb .m-s2,
+html[data-go-scene="bamboo"] #gb .m-s3,html[data-go-scene="bamboo"] #gb .m-s4{
+  width:clamp(14px,3.4vw,30px);
+  background:
+    repeating-linear-gradient(180deg,transparent 0 84px,rgba(28,68,40,.44) 84px 88px,transparent 88px 172px),
+    linear-gradient(90deg,rgba(42,94,56,0),rgba(42,94,56,.52) 38%,rgba(42,94,56,.20) 72%,rgba(42,94,56,0));}
+html[data-go-scene="bamboo"] #gb .m-l1,html[data-go-scene="bamboo"] #gb .m-l2,
+html[data-go-scene="bamboo"] #gb .m-l3,html[data-go-scene="bamboo"] #gb .m-l4,
+html[data-go-scene="bamboo"] #gb .m-l5,html[data-go-scene="bamboo"] #gb .m-l6{
+  background:rgba(38,96,56,.50);}
+html[data-go-scene="paper"] #gb .m-sun{
+  right:-4%;top:6%;width:clamp(96px,26vmin,190px);height:clamp(96px,26vmin,190px);
+  background:radial-gradient(circle,rgba(190,72,56,.34),rgba(190,72,56,.16) 60%,rgba(190,72,56,0) 72%);}
+html[data-go-scene="sky"] #gb .m-c1,html[data-go-scene="sky"] #gb .m-c2{opacity:.96;}
+@media (prefers-reduced-motion: reduce){
+  #gb .bgb i,#gb .bgp i,#gb .bgm>*{animation:none !important;}
+}
+</style>
 </head>
 <body>
 <!-- 进门页：主页背景（white / sky / sea，含循环视频层） -->
@@ -617,7 +825,7 @@ html[data-go-scene] #room{background:none !important;}
   </div>
   <div class="bgn"></div>
   <div class="bgs"></div>
-  <div class="bgp"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  <div class="bgp"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
 </div>
 
 <!-- ================= 进门 ================= -->
@@ -1717,10 +1925,10 @@ setInterval(loadMood, 60000);
   var tabs=document.createElement('div');
   tabs.className='gotabs';
   tabs.innerHTML=
-    '<button data-tab="info" aria-pressed="true">规则</button>' +
-    '<button data-tab="chat" aria-pressed="false">聊天<span class="badge" id="chatBadge"></span></button>' +
-    '<button data-tab="log" aria-pressed="false">记录</button>' +
-    '<button data-tab="none" aria-pressed="false">收起</button>';
+    '<button type="button" data-tab="info" aria-pressed="true">规则</button>' +
+    '<button type="button" data-tab="chat" aria-pressed="false">聊天<span class="badge" id="chatBadge"></span></button>' +
+    '<button type="button" data-tab="log" aria-pressed="false">记录</button>' +
+    '<button type="button" data-tab="none" aria-pressed="false">收起</button>';
 
   var anchor=pick('.status');
   if(anchor&&anchor.parentNode===panel){ panel.insertBefore(tabs,anchor.nextSibling); }
@@ -1738,16 +1946,22 @@ setInterval(loadMood, 60000);
     Array.prototype.forEach.call(tabs.querySelectorAll('button'),function(x){
       x.setAttribute('aria-pressed',x===b?'true':'false');
     });
-    if(b.dataset.tab==='chat'){ var bd=document.getElementById('chatBadge'); if(bd) bd.textContent=''; }
+    if(b.dataset.tab==='chat'){ var bd=document.getElementById('chatBadge'); if(bd) bd.textContent=''; seenN=chatCount(); }
   });
 
-  /* 聊天没打开时来新消息，在标签上亮一个数字 */
+  /* 聊天没打开时来新消息，在标签上亮一个数字。
+   * 关键：renderChat() 每次状态刷新都会把 #chatLog 整块重绘，
+   * 所以不能「有变动就 +1」（那会让红点每次刷新都涨，看起来像在乱发消息），
+   * 只有消息条数真的变多才亮。 */
   var chatLog=document.getElementById('chatLog'), badge=document.getElementById('chatBadge');
+  function chatCount(){ return chatLog?chatLog.querySelectorAll('.msg').length:0; }
+  var seenN=chatCount();
   if(chatLog&&badge&&window.MutationObserver){
-    var n=0;
     new MutationObserver(function(){
-      if(panel.dataset.tab==='chat'){ n=0; badge.textContent=''; return; }
-      n++; badge.textContent=n>99?'99+':String(n);
+      var cur=chatCount();
+      if(panel.dataset.tab==='chat'){ seenN=cur; badge.textContent=''; return; }
+      if(cur>seenN){ var d=cur-seenN; badge.textContent=d>99?'99+':String(d); }
+      seenN=cur;
     }).observe(chatLog,{childList:true});
   }
 
