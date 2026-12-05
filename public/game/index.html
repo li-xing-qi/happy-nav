@@ -26,9 +26,8 @@
   .hidden{display:none !important;}
   body{
     font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;
-    background:radial-gradient(900px 520px at 50% 6%,#25304a 0%,rgba(12,16,22,0) 70%),
-               radial-gradient(700px 520px at 88% 72%,#1c2a3a 0%,rgba(11,14,20,0) 65%),
-               radial-gradient(600px 440px at 12% 88%,#18222e 0%,rgba(11,14,20,0) 68%),var(--bg);
+    background:radial-gradient(900px 420px at 50% -10%,#1d2637 0%,rgba(12,16,22,0) 70%),
+               radial-gradient(700px 480px at 105% 105%,#16212d 0%,rgba(11,14,20,0) 65%),var(--bg);
     color:var(--ink); min-height:100vh; -webkit-font-smoothing:antialiased;
   }
   .stage{width:100%;max-width:none;margin:0 auto;padding:10px 12px 28px;display:flex;gap:12px;align-items:flex-start;}
@@ -417,7 +416,7 @@
     .tb-btns{grid-column:1 / -1;gap:6px;justify-content:flex-end;flex-wrap:wrap;}
     .tb-btns .btn{flex:0 0 auto;padding:8px 14px;font-size:12.5px;
       display:inline-flex;align-items:center;justify-content:center;gap:4px;white-space:nowrap;}
-    .tb-btns .btn.icon{padding:8px 11px;min-height:36px;min-width:36px;}
+    .tb-btns .btn.icon{padding:8px 11px;}
     .cd-hint{display:none;}
     #phaseChip{display:none;}
     #roomChip{display:none;}
@@ -439,8 +438,7 @@
 
   /* ===================== 音乐 / 图标按钮 ===================== */
   a.btn{text-decoration:none;display:inline-flex;align-items:center;justify-content:center;}
-  /* 图标按钮：原 7px 11px 只有约 28px 高，低于手机 32px 触控下限，放大到 36px */
-  .btn.icon{padding:9px 12px;line-height:1;min-height:36px;min-width:36px;}
+  .btn.icon{padding:7px 11px;line-height:1;}
   .btn.on{background:linear-gradient(180deg,#a8813a,#8a6a2c);border-color:#c79a4c;color:#fff8e8;}
   .btn.mute{opacity:.55;}
   .cd-hint{font-size:10.5px;color:var(--ink-4);border:1px dashed #3a4762;border-radius:6px;padding:1px 6px;}
@@ -507,8 +505,8 @@
   body::before{
     content:'';position:fixed;inset:0;pointer-events:none;z-index:-1;
     background:
-      radial-gradient(52rem 34rem at 18% 10%,rgba(243,201,123,.085),transparent 62%),
-      radial-gradient(46rem 38rem at 88% 78%,rgba(88,140,220,.105),transparent 62%);
+      radial-gradient(52rem 34rem at 16% -12%,rgba(243,201,123,.055),transparent 62%),
+      radial-gradient(46rem 38rem at 94% 108%,rgba(88,140,220,.075),transparent 62%);
   }
   body::after{
     content:'';position:fixed;inset:0;pointer-events:none;z-index:-1;opacity:.032;
@@ -660,7 +658,7 @@
    与 v4.1 的视觉增强层完全分开：v4.1 的 CSS 与 IIFE 一行未动，
    本层只负责把单机版的「看得见、查得到、调得动」补进联机版。
    ============================================================ */
-.wx2-tb{padding:7px 10px;line-height:1;font-size:14px;min-height:36px;min-width:36px;}
+.wx2-tb{padding:7px 10px;line-height:1;font-size:14px;}
 .wx2-ban-chip{color:#d8b7ff;border-color:rgba(199,155,255,.4);background:rgba(199,155,255,.1);}
 .wx2-ban-chip.wx2-none{color:var(--ink-3);border-color:var(--line-2);background:var(--panel-3);}
 #wx2CodexOv .ov-inner,#wx2LogOv .ov-inner,#wx2SetOv .ov-inner{max-width:860px;}
@@ -763,40 +761,38 @@ html[data-wxbg="bamboo"] body{
     repeating-linear-gradient(93deg,transparent 0 118px,rgba(150,205,150,.028) 118px 130px,transparent 130px 300px),
     radial-gradient(ellipse 120px 24px at 12% 22%,rgba(120,190,130,.10),transparent 72%),
     radial-gradient(ellipse 100px 20px at 84% 34%,rgba(120,190,130,.09),transparent 72%),
-    radial-gradient(900px 520px at 50% 6%,#234a33 0%,rgba(10,22,16,0) 70%),
-    radial-gradient(700px 520px at 90% 76%,#1b3a29 0%,rgba(10,22,16,0) 65%),var(--bg);}
+    radial-gradient(900px 420px at 50% -10%,#1c3828 0%,rgba(10,22,16,0) 70%),
+    radial-gradient(700px 480px at 105% 105%,#142a1e 0%,rgba(10,22,16,0) 65%),var(--bg);}
 /* 烛火暖阁 */
 html[data-wxbg="ember"]{--bg:#150f10;--panel:#261a1a;--panel-2:#30221f;--panel-3:#3b2a25;
   --line:#3a2926;--line-2:#554036;}
 html[data-wxbg="ember"] body{
   background:
-    radial-gradient(760px 420px at 18% 8%,rgba(214,132,72,.20),transparent 66%),
+    radial-gradient(760px 420px at 18% -8%,rgba(214,132,72,.20),transparent 66%),
     radial-gradient(680px 460px at 92% 6%,rgba(180,92,88,.14),transparent 66%),
-    radial-gradient(900px 520px at 50% 6%,#4a2c25 0%,rgba(21,15,16,0) 70%),
-    radial-gradient(700px 480px at 88% 86%,#2a1a18 0%,rgba(21,15,16,0) 65%),var(--bg);}
+    radial-gradient(900px 420px at 50% -10%,#39231e 0%,rgba(21,15,16,0) 70%),
+    radial-gradient(700px 480px at 105% 105%,#2a1a18 0%,rgba(21,15,16,0) 65%),var(--bg);}
 /* 深海龙宫 */
 html[data-wxbg="abyss"]{--bg:#061018;--panel:#102330;--panel-2:#173040;--panel-3:#1e3c4f;
   --line:#1c3a4c;--line-2:#2c566c;}
 html[data-wxbg="abyss"] body{
   background:
     repeating-linear-gradient(0deg,rgba(120,200,225,.018) 0 1px,transparent 1px 12px),
-    radial-gradient(900px 520px at 50% 6%,#184c68 0%,rgba(6,16,24,0) 70%),
-    radial-gradient(700px 480px at 88% 86%,#0d2e40 0%,rgba(6,16,24,0) 65%),var(--bg);}
+    radial-gradient(900px 420px at 50% -10%,#123c52 0%,rgba(6,16,24,0) 70%),
+    radial-gradient(700px 480px at 105% 105%,#0d2e40 0%,rgba(6,16,24,0) 65%),var(--bg);}
 /* 紫霄星雾 */
 html[data-wxbg="violet"]{--bg:#100c1a;--panel:#1e1830;--panel-2:#27203c;--panel-3:#31284a;
   --line:#30284a;--line-2:#483b68;}
 html[data-wxbg="violet"] body{
   background:
-    radial-gradient(700px 380px at 14% 8%,rgba(160,120,240,.18),transparent 66%),
+    radial-gradient(700px 380px at 14% -8%,rgba(160,120,240,.18),transparent 66%),
     radial-gradient(680px 420px at 92% 8%,rgba(220,120,200,.12),transparent 66%),
-    radial-gradient(900px 420px at 50% 8%,#2c2050 0%,rgba(16,12,26,0) 70%),
-    radial-gradient(700px 480px at 88% 86%,#221a3c 0%,rgba(16,12,26,0) 65%),var(--bg);}
+    radial-gradient(900px 420px at 50% -10%,#2c2050 0%,rgba(16,12,26,0) 70%),
+    radial-gradient(700px 480px at 105% 105%,#221a3c 0%,rgba(16,12,26,0) 65%),var(--bg);}
 /* 极简纯黑 */
 html[data-wxbg="ink"]{--bg:#08090c;--panel:#121418;--panel-2:#181b20;--panel-3:#20242a;
   --line:#22262c;--line-2:#333941;}
-html[data-wxbg="ink"] body{background:/n  radial-gradient(900px 560px at 50% 6%,#1d2330 0%,rgba(8,9,12,0) 70%),
-  radial-gradient(700px 500px at 86% 74%,#161b25 0%,rgba(8,9,12,0) 66%),
-  #08090c;}
+html[data-wxbg="ink"] body{background:#08090c;}
 html[data-wxbg="ink"] .topbar{background:linear-gradient(180deg,#15181d,#0e1013);}
 
 @media(prefers-reduced-motion:reduce){.wx5-bgchip{transition:none}}
@@ -883,39 +879,32 @@ html[data-wxbg="ink"] .topbar{background:linear-gradient(180deg,#15181d,#0e1013)
 
 /* 万象牌：竹影 / 炭火 / 深海 / 紫雾 四套深色；默认与墨黑保持原样 */
 html[data-wxbg="bamboo"] #gb,html[data-wxbg="ember"] #gb,html[data-wxbg="abyss"] #gb,html[data-wxbg="violet"] #gb{background-color:var(--bg);}
-/* 万象牌主题背景重做（2026-12-04）
-   原问题：四套主题的光晕中心都放在 at 16% 8% 这类屏幕外位置，
-   手机竖屏可视区只剩纯黑；竹影条纹透明度 .055/.075 几乎看不见。
-   改法：光晕中心拉进可视区、纹理可见度提高、底部加一层贯穿全屏的色带。 */
 html[data-wxbg="bamboo"] #gb .bgl{background-image:
-  repeating-linear-gradient(94deg,rgba(255,255,255,0) 0 92px,rgba(150,225,170,.16) 92px 102px,rgba(255,255,255,0) 102px 236px),
-  repeating-linear-gradient(87deg,rgba(255,255,255,0) 0 154px,rgba(150,225,170,.12) 154px 168px,rgba(255,255,255,0) 168px 320px),
-  radial-gradient(ellipse 80px 20px at 15% 18%,rgba(120,210,150,.30),rgba(0,0,0,0) 70%),
-  radial-gradient(ellipse 66px 17px at 24% 30%,rgba(120,210,150,.26),rgba(0,0,0,0) 70%),
-  radial-gradient(ellipse 72px 18px at 80% 26%,rgba(120,210,150,.28),rgba(0,0,0,0) 70%),
-  radial-gradient(ellipse 90px 22px at 62% 48%,rgba(120,210,150,.20),rgba(0,0,0,0) 70%),
-  radial-gradient(900px 620px at 22% 8%,rgba(58,152,104,.46),rgba(0,0,0,0) 62%),
-  radial-gradient(700px 520px at 82% 46%,rgba(46,128,88,.30),rgba(0,0,0,0) 64%),
-  linear-gradient(180deg,#1c3d28 0%,#143020 34%,#10261a 66%,#0b1c13 100%);}
+  repeating-linear-gradient(94deg,rgba(255,255,255,0) 0 92px,rgba(150,225,170,.075) 92px 102px,rgba(255,255,255,0) 102px 236px),
+  repeating-linear-gradient(87deg,rgba(255,255,255,0) 0 154px,rgba(150,225,170,.055) 154px 168px,rgba(255,255,255,0) 168px 320px),
+  radial-gradient(ellipse 70px 18px at 15% 18%,rgba(120,210,150,.14),rgba(0,0,0,0) 70%),
+  radial-gradient(ellipse 58px 15px at 24% 30%,rgba(120,210,150,.11),rgba(0,0,0,0) 70%),
+  radial-gradient(ellipse 64px 16px at 80% 26%,rgba(120,210,150,.12),rgba(0,0,0,0) 70%),
+  radial-gradient(880px 660px at 16% -14%,rgba(58,152,104,.34),rgba(0,0,0,0) 60%),
+  linear-gradient(180deg,#12281c,#0a1811 58%,#050e09);}
 html[data-wxbg="ember"] #gb .bgl{background-image:
-  radial-gradient(820px 560px at 18% 82%,rgba(255,132,76,.44),rgba(0,0,0,0) 62%),
-  radial-gradient(660px 480px at 86% 14%,rgba(255,178,116,.30),rgba(0,0,0,0) 64%),
-  radial-gradient(640px 440px at 50% 44%,rgba(120,58,40,.34),rgba(0,0,0,0) 70%),
-  radial-gradient(940px 420px at 50% 4%,rgba(70,32,26,.66),rgba(0,0,0,0) 68%),
-  linear-gradient(180deg,#35221f 0%,#271a19 34%,#1e1414 66%,#150e0e 100%);}
+  radial-gradient(820px 580px at 14% 112%,rgba(255,132,76,.36),rgba(0,0,0,0) 62%),
+  radial-gradient(660px 500px at 90% -8%,rgba(255,178,116,.22),rgba(0,0,0,0) 64%),
+  radial-gradient(640px 460px at 52% 36%,rgba(90,44,32,.30),rgba(0,0,0,0) 70%),
+  radial-gradient(940px 440px at 50% -2%,rgba(52,24,20,.62),rgba(0,0,0,0) 68%),
+  linear-gradient(180deg,#1f1718,#150f10 56%,#0a0708);}
 html[data-wxbg="abyss"] #gb .bgl{background-image:
-  repeating-linear-gradient(0deg,rgba(120,200,225,.05) 0 1px,rgba(255,255,255,0) 1px 7px),
-  radial-gradient(660px 700px at 24% 10%,rgba(66,162,204,.46),rgba(0,0,0,0) 60%),
-  radial-gradient(560px 620px at 78% 16%,rgba(44,116,168,.38),rgba(0,0,0,0) 62%),
-  radial-gradient(500px 360px at 50% 46%,rgba(30,90,120,.34),rgba(0,0,0,0) 70%),
-  radial-gradient(940px 500px at 50% 92%,rgba(6,34,52,.8),rgba(0,0,0,0) 68%),
-  linear-gradient(180deg,#14364a 0%,#0f2938 34%,#0b1f2c 66%,#081620 100%);}
+  radial-gradient(660px 760px at 20% -14%,rgba(66,162,204,.38),rgba(0,0,0,0) 60%),
+  radial-gradient(560px 680px at 78% -10%,rgba(44,116,168,.30),rgba(0,0,0,0) 62%),
+  radial-gradient(500px 380px at 52% 30%,rgba(30,90,120,.28),rgba(0,0,0,0) 70%),
+  radial-gradient(940px 540px at 50% 118%,rgba(6,34,52,.8),rgba(0,0,0,0) 68%),
+  linear-gradient(180deg,#0b1e2c,#061019 60%,#030a10);}
 html[data-wxbg="violet"] #gb .bgl{background-image:
-  radial-gradient(780px 540px at 22% 10%,rgba(146,116,255,.42),rgba(0,0,0,0) 60%),
-  radial-gradient(700px 500px at 84% 24%,rgba(208,116,226,.32),rgba(0,0,0,0) 62%),
-  radial-gradient(620px 420px at 50% 50%,rgba(96,64,176,.32),rgba(0,0,0,0) 70%),
-  radial-gradient(940px 560px at 50% 94%,rgba(56,36,116,.56),rgba(0,0,0,0) 70%),
-  linear-gradient(180deg,#2c2047 0%,#211836 34%,#191228 66%,#120d1e 100%);}
+  radial-gradient(780px 580px at 18% 6%,rgba(146,116,255,.32),rgba(0,0,0,0) 60%),
+  radial-gradient(700px 540px at 86% 20%,rgba(208,116,226,.24),rgba(0,0,0,0) 62%),
+  radial-gradient(620px 460px at 50% 42%,rgba(80,52,150,.26),rgba(0,0,0,0) 70%),
+  radial-gradient(940px 600px at 50% 114%,rgba(56,36,116,.5),rgba(0,0,0,0) 70%),
+  linear-gradient(180deg,#1a1330,#100c1a 58%,#07040e);}
 </style>
 <style>
 /* ============================================================
@@ -990,7 +979,7 @@ html[data-wxbg="violet"] #gb .bgl{background-image:
   <div class="game">
   <div class="wrap" id="app">
     <div class="topbar">
-      <h1>万象牌<span class="ver">v5.001 · 双人合作</span></h1>
+      <h1>🃏 万象牌<span class="ver">v5.001 · 双人合作</span></h1>
       <span class="chip">第 <b id="floor">1</b>/<b id="maxFloor">15</b> 层</span>
       <span class="chip" id="phaseChip">等待中</span>
       <span class="chip" id="roomChip"></span>
@@ -1035,7 +1024,7 @@ html[data-wxbg="violet"] #gb .bgl{background-image:
   <!-- 加入 -->
   <div class="ov" id="joinOv">
     <div class="ov-inner" style="max-width:420px">
-      <h2>万象牌 · 队友频道</h2>
+      <h2>🃏 万象牌 + 💬 队友频道</h2>
       <div class="sub">和朋友打开<b>同一个链接</b>，一起闯 15 层。右侧（手机点 💬）是队友频道，边打边商量。<b>长按卡牌</b>看完整效果与词条。</div>
       <div class="row2">
         <button class="btn primary" id="joinBtn">加入战斗</button>
@@ -1115,7 +1104,7 @@ html[data-wxbg="violet"] #gb .bgl{background-image:
   <aside class="chat" id="chatPanel">
     <!-- 收起时只剩这一条图标栏，平时不占地方 -->
     <div class="chat-rail" id="chatRail">
-      <button class="rail-btn" id="railChat" title="队友频道" aria-label="队友频道">频道
+      <button class="rail-btn" id="railChat" title="队友频道" aria-label="队友频道">💬
         <span class="rail-badge hidden" id="railChatBadge">0</span></button>
       <button class="rail-btn" id="railLog" title="战斗日志" aria-label="战斗日志">📜</button>
       <button class="rail-btn rail-fold" id="railFold" title="收起" aria-label="收起">›</button>
