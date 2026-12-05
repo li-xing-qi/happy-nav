@@ -8,6 +8,20 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title>五子棋 · 和鱼的开心导航 v5.001</title>
 <script src="/landscape.js"></script>
+<script>
+/* 进门页复用主页背景：先在 head 里定好主题并预加载首帧，避免白闪 */
+(function(){
+  try{
+    var v=localStorage.getItem('wnav_bg');
+    if(v!=='sky'&&v!=='sea')v='white';
+    var d=document.documentElement;
+    d.dataset.bg=v;
+    if(!d.dataset.view)d.dataset.view='join';
+    var po=matchMedia('(orientation: portrait) and (max-width: 900px)').matches;
+    (new Image()).src='/bg/'+(po?'p-':'')+v+'.jpg?v=3';
+  }catch(e){}
+})();
+</script>
 <style>
   *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
   :root{
@@ -408,77 +422,203 @@ html[data-go-line="deep"] .grid .cell{border-right-width:1.5px;border-bottom-wid
   .jlink{min-height:40px;display:inline-flex;align-items:center;padding:8px 2px;font-size:13px;}
 }
 </style>
-<style id="gb-style">
-/* ============ 程序化氛围背景（2026-11-28，纯 CSS 渲染，不引用任何图片） ============ */
-#gb{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden;}
-#gb .bgl{position:absolute;inset:-9%;background-repeat:no-repeat;background-position:center;
-  animation:gbDrift 76s ease-in-out infinite alternate;will-change:transform;transform-origin:50% 45%;}
-#gb .bgn{position:absolute;inset:0;pointer-events:none;opacity:.05;mix-blend-mode:overlay;
-  background-repeat:repeat;background-size:140px 140px;
-  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E");}
-@keyframes gbDrift{
-  from{transform:scale(1.02) translate3d(0,0,0);}
-  to{transform:scale(1.085) translate3d(-1.6%,-1.1%,0);}
+<style id="go-v6-style">
+/* ============================================================
+   v6 · 2026-12-05
+   ① 进门页：直接复用主页背景（white / sky / sea 三套 + 循环视频 + 竖屏构图）
+   ② 对局页：五套场景重画，手机上要有存在感；只做轻微光斑漂移
+   ③ 对局页界面：手机用「规则 / 聊天 / 记录 / 收起」标签收起堆叠卡片，功能一个不减
+   切换逻辑全部沿用原有键：wnav_bg（进门）、go_scene（对局）
+   ============================================================ */
+
+/* ---------- 视图切换：进门看主页背景，对局看场景背景 ---------- */
+#gb{display:none;}
+html:not([data-view]) #bg,html[data-view="join"] #bg{display:block;}
+html[data-view="room"] #gb{display:block;}
+html[data-view="room"] #bg{display:none;}
+
+/* ================= 进门页 · 主页背景 ================= */
+#bg{position:fixed;inset:0;z-index:-2;overflow:hidden;pointer-events:none;background:#fcfcfb;}
+#bg .scene{position:absolute;inset:0;opacity:0;transition:opacity .5s ease;}
+#bg .sc-white{opacity:1;background-color:#fcfcfb;background-image:url('/bg/white.jpg?v=3');background-position:center;background-size:cover;background-repeat:no-repeat;}
+#bg .sc-sky{background-color:#eef7ff;background-image:url('/bg/sky.jpg?v=3');background-position:center;background-size:cover;background-repeat:no-repeat;}
+#bg .sc-sea{background-color:#0b2b3d;background-image:url('/bg/sea.jpg?v=3');background-position:center;background-size:cover;background-repeat:no-repeat;}
+#bg .scene::after{content:'';position:absolute;inset:0;pointer-events:none;}
+#bg .sc-white::after{background:linear-gradient(180deg,rgba(255,255,255,.14),rgba(255,255,255,.22) 46%,rgba(255,255,255,.30));}
+#bg .sc-sky::after{background:linear-gradient(180deg,rgba(233,244,255,.16),rgba(246,251,255,.28) 46%,rgba(255,255,255,.42));}
+#bg .sc-sea::after{background:linear-gradient(180deg,rgba(13,53,80,.30),rgba(9,39,57,.45) 55%,rgba(6,27,42,.62));}
+#bg .scene video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center;display:block;
+  pointer-events:none;opacity:0;transition:opacity .3s ease;}
+#bg .scene video.ready{opacity:1;}
+#bg .blob{position:absolute;border-radius:50%;pointer-events:none;}
+#bg .sc-sky .b1{width:46vmax;height:46vmax;left:-12vmax;top:-18vmax;background:radial-gradient(circle,rgba(160,212,245,.5),rgba(160,212,245,0) 68%);}
+#bg .sc-sky .b2{width:38vmax;height:38vmax;right:-10vmax;top:-8vmax;background:radial-gradient(circle,rgba(198,231,248,.55),rgba(198,231,248,0) 68%);}
+#bg .sc-sky .b3{width:60vmax;height:60vmax;left:20%;bottom:-42vmax;background:radial-gradient(circle,rgba(186,224,244,.45),rgba(186,224,244,0) 70%);}
+#bg .sc-sea .b1{width:52vmax;height:52vmax;left:-16vmax;top:-20vmax;background:radial-gradient(circle,rgba(46,138,160,.42),rgba(46,138,160,0) 68%);}
+#bg .sc-sea .b2{width:46vmax;height:46vmax;right:-14vmax;top:8%;background:radial-gradient(circle,rgba(32,92,138,.46),rgba(32,92,138,0) 70%);}
+html[data-bg="sky"] #bg .sc-white,html[data-bg="sea"] #bg .sc-white{opacity:0;}
+html[data-bg="sky"] #bg .sc-sky{opacity:1;}
+html[data-bg="sea"] #bg .sc-sea{opacity:1;}
+@media (orientation: portrait) and (max-width: 900px){
+  #bg .sc-white{background-image:url('/bg/p-white.jpg?v=3');}
+  #bg .sc-sky{background-image:url('/bg/p-sky.jpg?v=3');}
+  #bg .sc-sea{background-image:url('/bg/p-sea.jpg?v=3');}
+  #bg .sc-white::after{background:linear-gradient(180deg,rgba(255,255,255,.16),rgba(255,255,255,.24) 46%,rgba(255,255,255,.32));}
+  #bg .sc-sky::after{background:linear-gradient(180deg,rgba(233,244,255,.42),rgba(240,248,255,.40) 42%,rgba(246,251,255,.32) 66%,rgba(255,255,255,.24));}
+  #bg .sc-sea::after{background:linear-gradient(180deg,rgba(13,53,80,.26),rgba(9,39,57,.40) 55%,rgba(6,27,42,.58));}
 }
-@media (prefers-reduced-motion: reduce){ #gb .bgl{animation:none;transform:scale(1.04);} }
+/* 进门页透明 + 跟随主页主题的配色（深海是深底浅字） */
+html[data-go-scene] #join,html[data-bg] #join{background:none !important;}
+html[data-bg="sky"] #join{--ink:#122430;--ink-2:#41617a;--ink-3:#56738a;--line:rgba(28,78,110,.16);--line-2:rgba(28,78,110,.24);}
+html[data-bg="sea"] #join{--ink:#f2f7fb;--ink-2:#c7d8e5;--ink-3:#90a8bb;--line:rgba(255,255,255,.18);--line-2:rgba(255,255,255,.26);}
+html[data-bg="sea"] #join .jinput{background:rgba(255,255,255,.14);color:#f2f7fb;border-color:rgba(255,255,255,.30);}
+html[data-bg="sea"] #join .jinput::placeholder{color:rgba(242,247,251,.55);}
+html[data-bg="sea"] #join .jbtn{background:#7fd3c4;color:#06222b;}
+html[data-bg="sea"] #join .jlink{color:#c7d8e5;}
 
-/* 2026-12-04：把原本挂在 #room/#join 上、却被 background:none 覆盖而从未生效的
-   主题纹理并入 #gb .bgl，并提高可见度（原来 .026~.055 肉眼几乎看不出）。 */
-html[data-go-scene="paper"] #gb .bgn{opacity:.5;background-image:
-  repeating-linear-gradient(0deg,rgba(150,120,70,.075) 0 1px,transparent 1px 5px);}
-html[data-go-scene="bamboo"] #gb .bgn{opacity:.55;background-image:
-  repeating-linear-gradient(93deg,transparent 0 108px,rgba(64,120,72,.13) 108px 120px,transparent 120px 286px);}
-html[data-go-scene="stone"] #gb .bgn{opacity:.5;background-image:
-  repeating-linear-gradient(45deg,rgba(90,100,98,.075) 0 2px,transparent 2px 14px);}
-html[data-go-scene="sky"] #gb .bgn{opacity:.5;background-image:
-  repeating-linear-gradient(2deg,rgba(120,72,30,.12) 0 1px,transparent 1px 9px);}
-html[data-go-scene="white"] #gb .bgn{opacity:.35;background-image:
-  repeating-linear-gradient(0deg,rgba(140,140,130,.05) 0 1px,transparent 1px 6px);}
+/* ================= 对局页 · 五套场景背景 ================= */
+#gb{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden;}
+#gb>*{position:absolute;inset:0;}
+#gb .bgl{inset:-4%;background:linear-gradient(180deg,var(--gb1),var(--gb2));}
+#gb .bgb{inset:-18%;}
+#gb .bgb i{position:absolute;display:block;border-radius:50%;animation:gbBlob 46s ease-in-out infinite alternate;}
+#gb .bgb .b1{left:-6%;top:-10%;width:64%;height:44%;background:radial-gradient(closest-side,var(--gb-c1),transparent);}
+#gb .bgb .b2{right:-8%;top:34%;width:68%;height:48%;background:radial-gradient(closest-side,var(--gb-c2),transparent);animation-duration:58s;animation-delay:-14s;}
+#gb .bgb .b3{left:14%;bottom:-12%;width:72%;height:44%;background:radial-gradient(closest-side,var(--gb-c3),transparent);animation-duration:70s;animation-delay:-26s;}
+@keyframes gbBlob{from{transform:translate3d(-3%,-2%,0) scale(1);}to{transform:translate3d(4%,3%,0) scale(1.14);}}
+#gb .bgn{opacity:.5;}
+#gb .bgs{background:radial-gradient(130% 100% at 50% 45%,rgba(16,20,24,0) 55%,rgba(16,20,24,.16) 100%);}
+#gb .bgm>*{position:absolute;display:none;}
+#gb .bgp i{position:absolute;width:5px;height:5px;border-radius:50%;background:var(--gb-p);opacity:.3;
+  animation:gbFloat 28s linear infinite;}
+#gb .bgp i:nth-child(1){left:12%;top:22%;}
+#gb .bgp i:nth-child(2){left:31%;top:64%;animation-duration:36s;animation-delay:-9s;}
+#gb .bgp i:nth-child(3){left:48%;top:16%;animation-duration:32s;animation-delay:-17s;}
+#gb .bgp i:nth-child(4){left:66%;top:52%;animation-duration:40s;animation-delay:-4s;}
+#gb .bgp i:nth-child(5){left:82%;top:28%;animation-duration:30s;animation-delay:-21s;}
+#gb .bgp i:nth-child(6){left:91%;top:72%;animation-duration:38s;animation-delay:-13s;}
+@keyframes gbFloat{
+  0%{transform:translate3d(0,0,0);opacity:0;}
+  12%{opacity:.32;}
+  50%{transform:translate3d(-14px,-42px,0);}
+  88%{opacity:.28;}
+  100%{transform:translate3d(8px,-96px,0);opacity:0;}
+}
+@media (prefers-reduced-motion: reduce){
+  #gb .bgb i,#gb .bgp i{animation:none !important;}
+}
 
-/* 五子棋：纸 / 竹 / 石 / 天 四套（配色沿用 --paper，只把平涂换成有层次的渲染） */
-html[data-go-scene] #gb{background-color:var(--paper);}
-html[data-go-scene] #join,html[data-go-scene] #room{background:none !important;}
-html[data-go-scene="white"] #gb .bgl{background-image:
-  radial-gradient(1000px 640px at 50% 8%,rgba(255,255,255,1),rgba(255,255,255,0) 60%),
-  radial-gradient(720px 520px at 88% 88%,rgba(236,236,232,.42),rgba(255,255,255,0) 66%),
-  radial-gradient(620px 440px at 6% 96%,rgba(243,243,239,.55),rgba(255,255,255,0) 68%),
-  repeating-linear-gradient(0deg,rgba(140,140,130,0.026) 0 1px,rgba(255,255,255,0) 1px 6px),
-  linear-gradient(180deg,#ffffff,#fdfdfc 60%,#f7f7f5);}
-html[data-go-scene="paper"] #gb .bgl{background-image:
-  radial-gradient(1150px 700px at 16% 8%,rgba(255,249,236,.92),rgba(255,255,255,0) 60%),
-  radial-gradient(900px 620px at 86% 88%,rgba(224,202,166,.34),rgba(255,255,255,0) 64%),
-  radial-gradient(700px 480px at 62% 46%,rgba(255,252,242,.55),rgba(255,255,255,0) 70%),
-  repeating-linear-gradient(0deg,rgba(150,120,70,0.029) 0 1px,rgba(255,255,255,0) 1px 7px),
-  linear-gradient(180deg,#fdfbf5,#faf5ea 58%,#f4ebdc);}
-html[data-go-scene="bamboo"] #gb .bgl{background-image:
-  repeating-linear-gradient(94deg,rgba(255,255,255,0) 0 86px,rgba(74,124,80,0.143) 86px 94px,rgba(255,255,255,0) 94px 232px),
-  repeating-linear-gradient(87deg,rgba(255,255,255,0) 0 148px,rgba(74,124,80,0.117) 148px 160px,rgba(255,255,255,0) 160px 318px),
-  radial-gradient(ellipse 54px 13px at 13% 18%,rgba(88,150,92,.20),rgba(255,255,255,0) 70%),
-  radial-gradient(ellipse 46px 11px at 20% 27%,rgba(88,150,92,.16),rgba(255,255,255,0) 70%),
-  radial-gradient(ellipse 60px 14px at 30% 14%,rgba(88,150,92,.15),rgba(255,255,255,0) 70%),
-  radial-gradient(ellipse 50px 12px at 80% 22%,rgba(88,150,92,.17),rgba(255,255,255,0) 70%),
-  radial-gradient(ellipse 58px 13px at 88% 34%,rgba(88,150,92,.14),rgba(255,255,255,0) 70%),
-  radial-gradient(ellipse 52px 12px at 68% 78%,rgba(88,150,92,.13),rgba(255,255,255,0) 70%),
-  radial-gradient(940px 600px at 14% 8%,rgba(164,216,152,.40),rgba(255,255,255,0) 66%),
-  linear-gradient(180deg,#f7fbf4,#f1f7ee 62%,#e9f1e5);}
-html[data-go-scene="stone"] #gb .bgl{background-image:
-  radial-gradient(circle 260px at 16% 22%,rgba(146,155,150,.15),rgba(255,255,255,0) 70%),
-  radial-gradient(circle 320px at 80% 76%,rgba(136,146,142,.12),rgba(255,255,255,0) 72%),
-  radial-gradient(circle 180px at 58% 34%,rgba(160,168,164,.10),rgba(255,255,255,0) 70%),
-  radial-gradient(780px 470px at 50% 8%,rgba(255,255,255,.92),rgba(255,255,255,0) 62%),
-  repeating-linear-gradient(46deg,rgba(90,100,98,0.062) 0 2px,rgba(255,255,255,0) 2px 20px),
-  linear-gradient(180deg,#f8f9f7,#f2f4f1 60%,#eceeeb);}
-html[data-go-scene="sky"] #gb .bgl{background-image:
-  radial-gradient(ellipse 430px 190px at 22% 20%,rgba(255,255,255,.96),rgba(255,255,255,0) 70%),
-  radial-gradient(ellipse 520px 220px at 74% 36%,rgba(255,255,255,.9),rgba(255,255,255,0) 72%),
-  radial-gradient(ellipse 700px 260px at 44% 76%,rgba(212,234,250,.9),rgba(255,255,255,0) 74%),
-  radial-gradient(ellipse 380px 150px at 92% 84%,rgba(255,255,255,.8),rgba(255,255,255,0) 72%),
-  radial-gradient(940px 560px at 50% 8%,rgba(150,205,240,.44),rgba(255,255,255,0) 66%),
-  linear-gradient(180deg,#f5fafd,#f0f7fc 62%,#e8f3fa);}
+/* 纯白：干净但有冷暖光斑，不再是一片死白 */
+html[data-go-scene="white"]{--gb1:#fdfdfc;--gb2:#e3e8ee;--gb-c1:rgba(146,194,238,.46);--gb-c2:rgba(246,204,158,.34);--gb-c3:rgba(186,212,236,.42);--gb-p:#b9c6cf;}
+html[data-go-scene="white"] #gb .bgn{background-image:
+  repeating-linear-gradient(0deg,rgba(120,140,160,.05) 0 1px,transparent 1px 28px),
+  repeating-linear-gradient(90deg,rgba(120,140,160,.05) 0 1px,transparent 1px 28px);}
+/* 宣纸：暖黄纸底 + 墨色光斑 + 纸纹 */
+html[data-go-scene="paper"]{--gb1:#f8eedb;--gb2:#e1c9a1;--gb-c1:rgba(150,108,68,.28);--gb-c2:rgba(218,172,112,.42);--gb-c3:rgba(122,90,58,.26);--gb-p:#c9a878;}
+html[data-go-scene="paper"] #gb .bgn{background-image:
+  repeating-linear-gradient(0deg,rgba(140,104,60,.10) 0 1px,transparent 1px 6px);}
+html[data-go-scene="paper"] #gb .m-sun{display:block;right:-8%;top:4%;width:clamp(70px,18vmin,140px);height:clamp(70px,18vmin,140px);
+  border-radius:50%;background:radial-gradient(circle,rgba(190,72,56,.22),rgba(190,72,56,.10) 62%,rgba(190,72,56,0) 72%);}
+/* 竹林：绿意明显，两侧竹竿 + 竹叶 */
+html[data-go-scene="bamboo"]{--gb1:#e4f1e3;--gb2:#b1d2b9;--gb-c1:rgba(58,128,82,.36);--gb-c2:rgba(126,186,136,.44);--gb-c3:rgba(38,98,62,.30);--gb-p:#8fbf86;}
+html[data-go-scene="bamboo"] #gb .bgn{background-image:
+  repeating-linear-gradient(93deg,transparent 0 108px,rgba(52,110,66,.12) 108px 118px,transparent 118px 286px);}
+html[data-go-scene="bamboo"] #gb .m-s1,html[data-go-scene="bamboo"] #gb .m-s2,
+html[data-go-scene="bamboo"] #gb .m-s3,html[data-go-scene="bamboo"] #gb .m-s4{display:block;top:-8%;bottom:12%;width:clamp(12px,2.8vw,26px);border-radius:40px;
+  background:
+    repeating-linear-gradient(180deg,transparent 0 84px,rgba(34,74,46,.30) 84px 88px,transparent 88px 172px),
+    linear-gradient(90deg,rgba(52,104,64,0),rgba(52,104,64,.32) 38%,rgba(52,104,64,.10) 72%,rgba(52,104,64,0));}
+html[data-go-scene="bamboo"] #gb .m-s1{left:4%;}
+html[data-go-scene="bamboo"] #gb .m-s2{left:11%;bottom:28%;opacity:.72;}
+html[data-go-scene="bamboo"] #gb .m-s3{right:5%;}
+html[data-go-scene="bamboo"] #gb .m-s4{right:13%;bottom:22%;opacity:.68;}
+html[data-go-scene="bamboo"] #gb .m-l1,html[data-go-scene="bamboo"] #gb .m-l2,html[data-go-scene="bamboo"] #gb .m-l3,
+html[data-go-scene="bamboo"] #gb .m-l4,html[data-go-scene="bamboo"] #gb .m-l5,html[data-go-scene="bamboo"] #gb .m-l6{display:block;
+  width:clamp(46px,10vw,96px);height:clamp(11px,2.4vw,22px);border-radius:100% 0 100% 0;background:rgba(46,104,62,.34);}
+html[data-go-scene="bamboo"] #gb .m-l1{left:6%;top:10%;transform:rotate(18deg);}
+html[data-go-scene="bamboo"] #gb .m-l2{left:15%;top:15%;transform:rotate(-8deg);opacity:.8;}
+html[data-go-scene="bamboo"] #gb .m-l3{left:9%;top:21%;transform:rotate(34deg);opacity:.7;}
+html[data-go-scene="bamboo"] #gb .m-l4{right:8%;top:9%;transform:rotate(196deg);}
+html[data-go-scene="bamboo"] #gb .m-l5{right:17%;top:16%;transform:rotate(168deg);opacity:.8;}
+html[data-go-scene="bamboo"] #gb .m-l6{right:11%;top:23%;transform:rotate(214deg);opacity:.7;}
+/* 石庭：青灰石色 + 斜纹 + 卵石 */
+html[data-go-scene="stone"]{--gb1:#e5e9eb;--gb2:#aebbc2;--gb-c1:rgba(68,90,102,.32);--gb-c2:rgba(142,162,172,.42);--gb-c3:rgba(48,68,78,.28);--gb-p:#a8b0ae;}
+html[data-go-scene="stone"] #gb .bgn{background-image:
+  repeating-linear-gradient(46deg,rgba(70,84,92,.08) 0 2px,transparent 2px 18px);}
+html[data-go-scene="stone"] #gb .m-p1,html[data-go-scene="stone"] #gb .m-p2,html[data-go-scene="stone"] #gb .m-p3{display:block;border-radius:50%;
+  background:radial-gradient(circle at 34% 30%,rgba(255,255,255,.66),rgba(150,160,158,.24) 62%,rgba(118,128,126,.16) 100%);}
+html[data-go-scene="stone"] #gb .m-p1{left:-6%;bottom:5%;width:clamp(120px,30vw,260px);height:clamp(70px,17vw,150px);}
+html[data-go-scene="stone"] #gb .m-p2{right:-8%;bottom:8%;width:clamp(150px,36vw,320px);height:clamp(84px,20vw,180px);}
+html[data-go-scene="stone"] #gb .m-p3{right:16%;bottom:2%;width:clamp(70px,16vw,140px);height:clamp(40px,9vw,80px);opacity:.8;}
+/* 天青：明显的蓝 + 云 */
+html[data-go-scene="sky"]{--gb1:#d2e8f9;--gb2:#98c7e9;--gb-c1:rgba(255,255,255,.82);--gb-c2:rgba(255,255,255,.64);--gb-c3:rgba(110,164,220,.36);--gb-p:#ffffff;}
+html[data-go-scene="sky"] #gb .m-c1,html[data-go-scene="sky"] #gb .m-c2,html[data-go-scene="sky"] #gb .m-c3{display:block;border-radius:50%;
+  background:
+    radial-gradient(closest-side,rgba(255,255,255,.98),rgba(255,255,255,0)),
+    radial-gradient(closest-side at 50% 62%,rgba(96,150,198,.22),rgba(96,150,198,0));}
+html[data-go-scene="sky"] #gb .m-c1{left:-16%;top:4%;width:clamp(240px,62vw,540px);height:clamp(84px,19vw,160px);}
+html[data-go-scene="sky"] #gb .m-c2{right:-18%;top:14%;width:clamp(260px,66vw,580px);height:clamp(90px,20vw,170px);}
+html[data-go-scene="sky"] #gb .m-c3{left:18%;top:26%;width:clamp(190px,48vw,420px);height:clamp(62px,14vw,120px);opacity:.85;}
+/* 对局页保持透明，让场景背景透出来 */
+html[data-go-scene] #room{background:none !important;}
+
+/* ================= 对局页界面精简 ================= */
+.gotabs{display:none;}
+@media(max-width:820px){
+  .gotabs{display:flex;gap:6px;}
+  .gotabs button{flex:1 1 0;padding:9px 4px;border:1px solid var(--line);border-radius:10px;background:var(--paper);
+    font-size:12px;font-weight:600;color:var(--ink-2);position:relative;}
+  .gotabs button[aria-pressed="true"]{border-color:var(--seal);color:var(--seal);background:#fff;}
+  .gotabs button .badge{position:absolute;top:3px;right:5px;min-width:14px;height:14px;border-radius:7px;
+    background:var(--seal);color:#fff;font-size:9px;line-height:14px;text-align:center;padding:0 3px;}
+  .gotabs button .badge:empty{display:none;}
+  /* 只有当前标签的分组显示，其余收起 */
+  .panel .tsec{display:none;}
+  .panel[data-tab="info"] .tsec[data-sec="info"],
+  .panel[data-tab="chat"] .tsec[data-sec="chat"],
+  .panel[data-tab="log"] .tsec[data-sec="log"]{display:block;}
+  .panel[data-tab="info"] .tsec[data-sec="info"] .ident{display:flex;}
+  .panel[data-tab="chat"] .tsec[data-sec="chat"] .chat{display:flex;}
+  .panel[data-tab="log"] .tsec[data-sec="log"] .logpanel{display:block;}
+  .panel[data-tab="log"] .tsec[data-sec="log"] #logBtn{display:none;}
+  /* 棋盘优先：间距收紧 */
+  .play{gap:10px;padding-top:12px;}
+  .panel{gap:9px;}
+  .status{padding:11px 13px;}
+  .rule{padding:11px;}
+}
+@media(min-width:821px){
+  /* 桌面保持左右分栏，分组用 display:contents 保持原有间距与顺序 */
+  .panel .tsec{display:contents;}
+  .panel{gap:10px;}
+  .chat-log{max-height:120px;}
+  .status{padding:11px 14px;}
+}
 </style>
 </head>
 <body>
-<div id="gb" aria-hidden="true"><div class="bgl"></div><div class="bgn"></div></div>
+<!-- 进门页：主页背景（white / sky / sea，含循环视频层） -->
+<div id="bg" aria-hidden="true">
+  <div class="scene sc-white"><video class="bgvid" data-v="white" muted loop playsinline preload="none" disableRemotePlayback></video></div>
+  <div class="scene sc-sky"><video class="bgvid" data-v="sky" muted loop playsinline preload="none" disableRemotePlayback></video><span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span></div>
+  <div class="scene sc-sea"><video class="bgvid" data-v="sea" muted loop playsinline preload="none" disableRemotePlayback></video><span class="blob b1"></span><span class="blob b2"></span></div>
+</div>
+<!-- 对局页：五套场景背景 -->
+<div id="gb" aria-hidden="true">
+  <div class="bgl"></div>
+  <div class="bgb"><i class="b1"></i><i class="b2"></i><i class="b3"></i></div>
+  <div class="bgm">
+    <div class="m-sun"></div>
+    <div class="m-s1"></div><div class="m-s2"></div><div class="m-s3"></div><div class="m-s4"></div>
+    <div class="m-l1"></div><div class="m-l2"></div><div class="m-l3"></div>
+    <div class="m-l4"></div><div class="m-l5"></div><div class="m-l6"></div>
+    <div class="m-p1"></div><div class="m-p2"></div><div class="m-p3"></div>
+    <div class="m-c1"></div><div class="m-c2"></div><div class="m-c3"></div>
+  </div>
+  <div class="bgn"></div>
+  <div class="bgs"></div>
+  <div class="bgp"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+</div>
 
 <!-- ================= 进门 ================= -->
 <div id="join">
@@ -1247,6 +1387,8 @@ async function enterRoom() {
 
   $('join').classList.add('hidden');
   $('room').classList.remove('hidden');
+  document.documentElement.dataset.view='room';
+  if (window.__goV6) window.__goV6.pause();
   $('codeTxt').textContent = CODE;
   $('enterBtn').disabled = false;
   applyState(r);
@@ -1507,6 +1649,111 @@ window.addEventListener('beforeunload', () => { if (es) try { es.close(); } catc
 /* 她的状态：进页面读一次，之后每分钟刷一次（不跟着轮询走，省请求） */
 loadMood();
 setInterval(loadMood, 60000);
+</script>
+<script>
+/* ============================================================
+   v6 · 进门页主页背景视频 + 对局页标签分组（独立 IIFE，纯增量）
+   ============================================================ */
+(function goV6(){
+  'use strict';
+  var d=document.documentElement;
+
+  /* ---------- 进门页：跟随 wnav_bg 的循环视频 ---------- */
+  var vids=Array.prototype.slice.call(document.querySelectorAll('#bg .bgvid'));
+  function isPortrait(){return window.matchMedia('(orientation: portrait) and (max-width: 900px)').matches;}
+  function bgKey(){var v=null;try{v=localStorage.getItem('wnav_bg');}catch(e){}return (v==='sky'||v==='sea')?v:'white';}
+  function syncVideo(){
+    var k=bgKey(), po=isPortrait();
+    vids.forEach(function(v){
+      if(v.dataset.v!==k){ v.classList.remove('ready'); v.dataset.cur=''; v.removeAttribute('src'); try{v.load();}catch(e){} return; }
+      var src='/bg/video/'+(po?'p':'l')+k+'.mp4?v=3';
+      if(v.dataset.cur!==src){
+        v.dataset.cur=src;
+        v.poster='/bg/video/poster/'+(po?'p':'l')+k+'.jpg?v=3';
+        v.src=src;
+        try{v.load();}catch(e){}
+      }
+      var p=v.play();
+      if(p&&p.catch)p.catch(function(){});
+    });
+  }
+  vids.forEach(function(v){
+    v.addEventListener('playing',function(){v.classList.add('ready');});
+    v.addEventListener('error',function(){v.classList.remove('ready');});
+  });
+  function pauseVideo(){ vids.forEach(function(v){ try{v.pause();}catch(e){} }); }
+  if(vids.length){
+    syncVideo();
+    var mq=window.matchMedia('(orientation: portrait) and (max-width: 900px)');
+    if(mq.addEventListener) mq.addEventListener('change',syncVideo);
+    window.addEventListener('pageshow',syncVideo);
+    /* 2.5 秒还没出帧：撤掉 src，避免浏览器自己画一个大播放按钮 */
+    setTimeout(function(){
+      vids.forEach(function(v){ if(!v.classList.contains('ready')){ v.dataset.cur=''; v.removeAttribute('src'); try{v.load();}catch(e){} } });
+    },2500);
+    /* 首次触摸 / 点击再试一次（安卓自动播放常被拦） */
+    ['touchstart','click'].forEach(function(ev){
+      document.addEventListener(ev,function once(){
+        document.removeEventListener(ev,once,true);
+        if(d.dataset.view!=='room') syncVideo();
+      },{passive:true,capture:true});
+    });
+  }
+
+  /* ---------- 对局页：把堆叠卡片收进三个标签分组 ---------- */
+  var panel=document.querySelector('#room .panel');
+  if(!panel) return;
+  function pick(sel){return panel.querySelector(sel);}
+  function group(sec,els){
+    var w=document.createElement('div');
+    w.className='tsec'; w.dataset.sec=sec;
+    els.forEach(function(el){ if(el) w.appendChild(el); });
+    return w;
+  }
+  var gInfo=group('info',[pick('#ident'),pick('#idLine'),pick('.rule'),pick('.hint')]);
+  var gLog=group('log',[pick('#logBtn'),pick('#logPanel')]);
+  var gChat=group('chat',[pick('.chat')]);
+
+  var tabs=document.createElement('div');
+  tabs.className='gotabs';
+  tabs.innerHTML=
+    '<button data-tab="info" aria-pressed="true">规则</button>' +
+    '<button data-tab="chat" aria-pressed="false">聊天<span class="badge" id="chatBadge"></span></button>' +
+    '<button data-tab="log" aria-pressed="false">记录</button>' +
+    '<button data-tab="none" aria-pressed="false">收起</button>';
+
+  var anchor=pick('.status');
+  if(anchor&&anchor.parentNode===panel){ panel.insertBefore(tabs,anchor.nextSibling); }
+  else { panel.insertBefore(tabs,panel.firstChild); }
+
+  var actions=pick('#actionsRow');
+  [gInfo,gChat,gLog].forEach(function(g){ panel.appendChild(g); });
+  if(actions) panel.appendChild(actions);
+
+  panel.dataset.tab='info';
+  tabs.addEventListener('click',function(e){
+    var b=e.target.closest?e.target.closest('button[data-tab]'):null;
+    if(!b) return;
+    panel.dataset.tab=b.dataset.tab;
+    Array.prototype.forEach.call(tabs.querySelectorAll('button'),function(x){
+      x.setAttribute('aria-pressed',x===b?'true':'false');
+    });
+    if(b.dataset.tab==='chat'){ var bd=document.getElementById('chatBadge'); if(bd) bd.textContent=''; }
+  });
+
+  /* 聊天没打开时来新消息，在标签上亮一个数字 */
+  var chatLog=document.getElementById('chatLog'), badge=document.getElementById('chatBadge');
+  if(chatLog&&badge&&window.MutationObserver){
+    var n=0;
+    new MutationObserver(function(){
+      if(panel.dataset.tab==='chat'){ n=0; badge.textContent=''; return; }
+      n++; badge.textContent=n>99?'99+':String(n);
+    }).observe(chatLog,{childList:true});
+  }
+
+  /* 进入对局后暂停进门页视频，省电省内存；回到进门页再恢复 */
+  window.__goV6={pause:pauseVideo,resume:function(){ if(d.dataset.view!=='room') syncVideo(); }};
+})();
 </script>
 </body>
 </html>
