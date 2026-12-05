@@ -8,7 +8,8 @@
     "daily": ["chillax", "walking-in-the-park", "feeling-good", "smooth-like-jazz", "piano-reflections"],
     "night": ["staring-at-the-night-sky", "rest-now", "lullaby-night", "vastness"],
     "love": ["old-letter", "love-is-eternal", "piano-reflections", "well-be-okay"],
-    "focus": ["vastness", "piano-reflections", "rest-now", "well-be-okay"]
+    "focus": ["vastness", "piano-reflections", "rest-now", "well-be-okay"],
+    "gomoku": ["piano-reflections", "vastness", "rest-now", "lullaby-night", "staring-at-the-night-sky", "well-be-okay"]
   },
   "tracks": [
     { "id": "piano-reflections", "title": "Piano Reflections", "file": "piano-reflections.mp3", "sec": 198, "mood": "温柔钢琴" },

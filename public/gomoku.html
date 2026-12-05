@@ -902,8 +902,10 @@ html[data-go-board="ink"] .board{
   --grid-hi:rgba(0,0,0,.42);
   --bd-e1:#0c1114;--bd-e2:#05080a;
 }
-/* 刻线：暗线旁边压一条 1px 亮线，看起来是刻进木头里的 */
-.grid::after{
+/* 刻线：暗线旁边压一条 1px 亮线，看起来是刻进木头里的。
+   必须用 ::before（画在棋盘格和棋子下面）；用 ::after 会盖在棋子上面，
+   每颗棋子都会被划一道浅色线段。 */
+.grid::before{
   content:'';position:absolute;inset:0;pointer-events:none;
   transform:translate3d(1px,1px,0);opacity:.62;clip-path:inset(0 1px 1px 0);
   background:
@@ -982,6 +984,16 @@ header .rmood:hover .mtrack{animation-play-state:paused;}
 @media (prefers-reduced-motion: reduce){
   header .rmood .mtrack{animation:none;}
 }
+</style>
+
+<style id="go-v9-style">
+/* ============================================================
+   v9 · 2026-12-05
+   ① 棋盘刻线层从 ::after 改成 ::before（原来盖在棋子上，每颗子被划一道浅线）
+   ② 设置面板新增「音乐来源 / 五子棋曲目」，背景音乐改走全站 audio.js 的真实曲目
+   ============================================================ */
+.goset-opts.three{grid-template-columns:repeat(3,1fr) !important;}
+#goMusicTrackRow.hidden{display:none;}
 </style>
 </head>
 <body>
@@ -1224,13 +1236,36 @@ const MUSIC = (() => {
     master.gain.setValueAtTime(Math.max(0.0001, master.gain.value), n);
     master.gain.exponentialRampToValueAtTime(target, n + sec);
   }
+  /* 背景音乐改成走全站 audio.js 的真实曲目（/music/*.mp3）；本模块只留胜利小曲和音量。
+   * 「音乐来源」存在 localStorage：
+   *   go_music_src = 'home' → 跟随主页（audio.js 按时间挑场景）
+   *   go_music_src = 'own'  → 五子棋自选（manifest 里的 gomoku 场景；go_music_track 指定先放哪首） */
+  function musicSrc() { try { return localStorage.getItem('go_music_src') === 'own' ? 'own' : 'home'; } catch (e) { return 'home'; } }
+  function musicTrack() { try { return localStorage.getItem('go_music_track') || ''; } catch (e) { return ''; } }
   function start() {
     if (!wants) return;
     if (!ctx && !build()) return;
     if (ctx.state === 'suspended') { const p = ctx.resume(); if (p && p.catch) p.catch(() => {}); }
-    on = true; fade(0.2, 0.8); if (!timer) loop();
+    on = true;
+    if (GA && GA.startBgm) {
+      const own = musicSrc() === 'own';
+      GA.startBgm(own ? 'gomoku' : undefined);
+      const tid = own ? musicTrack() : '';
+      if (tid && GA.loadManifest) {
+        GA.loadManifest().then(function () {
+          if (!wants || !on) return;
+          var cur = '';
+          try { cur = (GA.state && GA.state().id) || ''; } catch (e) {}
+          if (cur !== tid) GA.playById(tid);   // 已经在放这首就别从头再来
+        });
+      }
+    } else { fade(0.2, 0.8); if (!timer) loop(); }
   }
-  function stop() { on = false; if (timer) { clearTimeout(timer); timer = null; } if (master) fade(0.0001, 0.5); }
+  function stop() {
+    on = false;
+    if (timer) { clearTimeout(timer); timer = null; }
+    if (GA && GA.stopBgm) GA.stopBgm(); else if (master) fade(0.0001, 0.5);
+  }
   function toggle() {
     wants = GA ? !GA.toggleMute() : !wants;   // 静音状态全站共用一份
     if (wants) start(); else stop();
@@ -1320,11 +1355,26 @@ if (AUDIO) AUDIO.onChange(st => {     // 设置面板改了音量 / 静音，棋
 window.GOMUSIC = MUSIC;   // 方便调试/自动化检查音乐状态
 function paintBgm() {
   const b = $('bgmBtn');
-  b.classList.toggle('off', !MUSIC.on);
-  b.classList.toggle('on', MUSIC.on);
-  b.title = MUSIC.on ? '背景音乐：开' : '背景音乐：关';
+  const A = window.WNAV_AUDIO;
+  /* 以 audio.js 的实际状态为准：手动选歌会自动解除静音并开播 */
+  const onNow = A ? (A.bgmOn && !A.muted) : (MUSIC.on && MUSIC.wants);
+  b.classList.toggle('off', !onNow);
+  b.classList.toggle('on', onNow);
+  const t = (A && A.bgmTitle) ? A.bgmTitle : '';
+  b.title = (onNow ? '背景音乐：开' : '背景音乐：关') + (onNow && t ? '（' + t + '）' : '');
 }
-$('bgmBtn').onclick = () => { MUSIC.toggle(); MUSIC.persist(); paintBgm(); };
+$('bgmBtn').onclick = () => {
+  const A = window.WNAV_AUDIO;
+  const playing = A ? (A.bgmOn && !A.muted) : MUSIC.on;
+  if (playing) {
+    MUSIC.toggle();                       /* 正在放 → 静音并停 */
+  } else {
+    if (A && A.muted) A.setMuted(false);  /* 没在放 → 解除静音 */
+    MUSIC.init();                         /* 刷新 wants / vol */
+    MUSIC.start();                        /* 并真的开播 */
+  }
+  paintBgm();
+};
 document.addEventListener('click', () => {
   if (MUSIC.wants && !MUSIC.on) { MUSIC.start(); paintBgm(); }
   MUSIC.flush();   // 胜利时若还没交互被挂起，第一次点击补放
@@ -1967,7 +2017,19 @@ window.addEventListener('beforeunload', () => { if (es) try { es.close(); } catc
     {k:'ink',     n:'墨玉', sw:'background:linear-gradient(135deg,#3b464b,#1c2529)'}
   ];
   var LINES = [{k:'light',n:'淡'},{k:'normal',n:'标准'},{k:'deep',n:'浓'}];
+  /* 五子棋自选的那一套：只挑舒缓悠扬的（钢琴 / 留白 / 长曲 / 摇篮 / 夜空 / 安慰） */
+  var GO_TRACKS = [
+    {k:'piano-reflections', n:'钢琴'},
+    {k:'vastness', n:'留白'},
+    {k:'rest-now', n:'长曲'},
+    {k:'lullaby-night', n:'摇篮'},
+    {k:'staring-at-the-night-sky', n:'夜空'},
+    {k:'well-be-okay', n:'安慰'}
+  ];
   var scene = ls('go_scene','white'), board = ls('go_board','plain'), line = ls('go_line','normal');
+  var msrc = ls('go_music_src','home') === 'own' ? 'own' : 'home';
+  var mtrack = ls('go_music_track', GO_TRACKS[0].k);
+  if (!GO_TRACKS.some(function(x){return x.k===mtrack;})) mtrack = GO_TRACKS[0].k;
   if (!SCENES.some(function(x){return x.k===scene;})) scene='white';
   if (!BOARDS.some(function(x){return x.k===board;})) board='plain';
   if (!LINES.some(function(x){return x.k===line;})) line='normal';
@@ -1977,9 +2039,19 @@ window.addEventListener('beforeunload', () => { if (es) try { es.close(); } catc
     document.documentElement.dataset.goBoard = board;
     document.documentElement.dataset.goLine  = line;
     save('go_scene',scene);save('go_board',board);save('go_line',line);
+    save('go_music_src',msrc);save('go_music_track',mtrack);
     $$('#goSceneOpts .goset-opt').forEach(function(b){b.setAttribute('aria-pressed',b.dataset.k===scene?'true':'false');});
     $$('#goBoardOpts .goset-opt').forEach(function(b){b.setAttribute('aria-pressed',b.dataset.k===board?'true':'false');});
     $$('#goLineOpts button').forEach(function(b){b.setAttribute('aria-pressed',b.dataset.k===line?'true':'false');});
+    $$('#goMusicSrcOpts button').forEach(function(b){b.setAttribute('aria-pressed',b.dataset.k===msrc?'true':'false');});
+    $$('#goMusicTrackOpts .goset-opt').forEach(function(b){b.setAttribute('aria-pressed',b.dataset.k===mtrack?'true':'false');});
+    var mrow=$('#goMusicTrackRow'); if(mrow) mrow.classList.toggle('hidden', msrc!=='own');
+  }
+  /* 换音乐来源：停掉再按新来源起（静音状态下只记住选择，不出声） */
+  function applyMusic(){
+    var G=window.GOMUSIC;
+    if(!G) return;
+    if(G.wants){ G.stop(); G.start(); }
   }
 
   /* 顶栏新增设置按钮，插在 ♪ 前面，不动任何原有按钮 */
@@ -2004,7 +2076,16 @@ window.addEventListener('beforeunload', () => { if (es) try { es.close(); } catc
         '<div class="goset-line" id="goLineOpts">' + LINES.map(function(x){
           return '<button data-k="'+x.k+'" aria-pressed="false">'+x.n+'</button>';
         }).join('') + '</div></div>' +
-      '<p class="goset-note">背景音乐和音量还是用顶栏的 ♪ 与首页设置，两边共用一套开关。</p>' +
+      '<div class="goset-row"><label>音乐来源<small>跟随主页＝和首页同一套；五子棋自选＝单独一套更舒缓悠扬的曲子</small></label>' +
+        '<div class="goset-line" id="goMusicSrcOpts">' +
+          '<button data-k="home" aria-pressed="false">跟随主页</button>' +
+          '<button data-k="own" aria-pressed="false">五子棋自选</button>' +
+        '</div></div>' +
+      '<div class="goset-row" id="goMusicTrackRow"><label>五子棋曲目<small>选中的这首先放，放完接着放这套里的其他曲子；选择会记住</small></label>' +
+        '<div class="goset-opts three" id="goMusicTrackOpts">' + GO_TRACKS.map(function(x){
+          return '<button class="goset-opt" data-k="'+x.k+'" aria-pressed="false">'+x.n+'</button>';
+        }).join('') + '</div></div>' +
+      '<p class="goset-note">顶栏 ♪ 是总开关，音量和静音与首页共用一套；这里只决定「放哪一套曲子」。</p>' +
       '<button class="goset-done" id="goSetDone">完成</button>' +
     '</div>';
   document.body.insertAdjacentHTML('beforeend', html);
@@ -2031,6 +2112,24 @@ window.addEventListener('beforeunload', () => { if (es) try { es.close(); } catc
   $('#goLineOpts').addEventListener('click', function(e){
     var b = e.target.closest ? e.target.closest('button[data-k]') : null;
     if(!b) return; line = b.dataset.k; apply();
+  });
+  $('#goMusicSrcOpts').addEventListener('click', function(e){
+    var b = e.target.closest ? e.target.closest('button[data-k]') : null;
+    if(!b) return; msrc = b.dataset.k; apply(); applyMusic();
+  });
+  $('#goMusicTrackOpts').addEventListener('click', function(e){
+    var b = e.target.closest ? e.target.closest('.goset-opt') : null;
+    if(!b) return;
+    mtrack = b.dataset.k; msrc = 'own'; apply();
+    var A = window.WNAV_AUDIO;
+    if (A && A.playById) {
+      /* 清单是异步拉的：没拉到时 playById 找不到曲目，所以先等清单再点播 */
+      var ready = A.loadManifest ? A.loadManifest() : Promise.resolve();
+      ready.then(function () {
+        A.playById(mtrack);          /* 选歌会自动解除静音并立刻放这一首 */
+        if (typeof paintBgm === 'function') paintBgm();
+      });
+    }
   });
 })();
 
