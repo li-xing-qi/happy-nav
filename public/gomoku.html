@@ -1171,13 +1171,58 @@ function toast(msg, ms) {
   setTimeout(() => d.remove(), ms || 2200);
 }
 
-/* ================= 背景音乐（现场合成，安静的思考感 loop） ================= */
+/* ================= 背景音乐 =================
+ * 这里只当「遥控器」，真正出声的是全站 audio.js（/music/*.mp3）。
+ * 以前这个页面自带一套合成 loop，和 audio.js 各放一路，才会出现「两条音乐」；
+ * 全部删掉，只留一支胜利小曲（不参与背景音乐）。
+ * 来源：go_music_src = home（跟随主页）/ own（五子棋自选，曲目 go_music_track）
+ */
 const MUSIC = (() => {
-  const GA = window.WNAV_AUDIO;   // 全站统一的音量 / 静音 / 点击音效设置
-  let ctx, master, reverb, sfx, on = false, wants = GA ? !GA.muted : false, timer = null, scene = 'menu';
-  let vol = GA ? GA.vol : 1, pendingVictory = false, victoryPlayed = 0, resumeHooked = false;
-  const SCALE = [0, 3, 5, 7, 10, 12];      // 小调五声 + 八度
-  const ROOT = 196;                         // G3
+  const A = () => window.WNAV_AUDIO;
+  const srcOf = () => { try { return localStorage.getItem('go_music_src') === 'own' ? 'own' : 'home'; } catch (e) { return 'home'; } };
+  const trackOf = () => { try { return localStorage.getItem('go_music_track') || ''; } catch (e) { return ''; } };
+  const clockScene = () => { const h = new Date().getHours(); return (h >= 23 || h < 6) ? 'night' : (h >= 18 ? 'love' : 'daily'); };
+
+  let token = 0;            // 每次切换 +1；晚到的异步回调一律作废
+  let started = false;      // 本次进页面是否已经起播过
+  let pendingVictory = false, victoryPlayed = 0, resumeHooked = false;
+
+  function stop() {
+    token++;
+    const g = A(); if (!g) return;
+    if (g.bgmOn) { try { g.stopBgm(); } catch (e) {} }
+  }
+  /* 起播只走一条路：own → playById（它自己会起播）；home → startBgm。
+   * 两者绝不叠加调用，否则 audio.js 会同时起两首。 */
+  function start() {
+    const g = A(); if (!g) return;
+    if (g.muted) return;                 // 静音时不出声，解除静音后由 audio.js 自己接着放
+    const my = ++token;
+    started = true;
+    if (srcOf() === 'own') {
+      const id = trackOf();
+      const ready = g.loadManifest ? g.loadManifest() : Promise.resolve();
+      Promise.resolve(ready).then(function () {
+        const cur = A();
+        if (my !== token || !cur || cur.muted) return;
+        cur.playById(id, 'gomoku');      // 队列 = 这首 + gomoku 场景其余曲目
+      });
+    } else {
+      g.startBgm(clockScene());          // 跟随主页：和首页一样按时段挑场景
+    }
+  }
+  function toggle() {
+    const g = A(); if (!g) return;
+    if (g.bgmOn && !g.muted) { g.setMuted(true); return; }   // 开→关
+    if (g.muted) g.setMuted(false);                          // 解除静音
+    stop(); start();                                         // 再按我们的来源重新起一路
+    return;
+  }
+
+  /* ---------- 胜利小曲：独立 AudioContext，只放一小段，不放 loop ---------- */
+  let ctx, sfx, reverb;
+  function vol() { const g = A(); return g ? g.vol : 1; }
+  function muted() { const g = A(); return g ? g.muted : false; }
   function makeReverb() {
     const len = Math.floor(ctx.sampleRate * 1.8);
     const buf = ctx.createBuffer(2, len, ctx.sampleRate);
@@ -1191,87 +1236,21 @@ const MUSIC = (() => {
     if (ctx) return true;
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return false;
     ctx = new AC();
-    master = ctx.createGain(); master.gain.value = 0.0001;
     reverb = makeReverb();
     const revGain = ctx.createGain(); revGain.gain.value = 0.5;
-    master.connect(ctx.destination); master.connect(reverb); reverb.connect(revGain); revGain.connect(ctx.destination);
-    // 胜利小曲单独一条增益，方便和背景循环分别控制
-    sfx = ctx.createGain(); sfx.gain.value = Math.max(0.0001, vol);
-    sfx.connect(ctx.destination); sfx.connect(reverb);
+    sfx = ctx.createGain(); sfx.gain.value = Math.max(0.0001, vol());
+    sfx.connect(ctx.destination); sfx.connect(reverb); reverb.connect(revGain); revGain.connect(ctx.destination);
     return true;
   }
+  /* 胜利小曲：C 大调五声、慢速、只用 sine / 三角波，配一段低音铺底（约 11 秒，放完即止） */
   function tone(freq, t, dur, type, v, dest) {
-    const o = ctx.createOscillator(); o.type = type || 'triangle'; o.frequency.value = freq;
+    const o = ctx.createOscillator(); o.type = type || 'sine'; o.frequency.value = freq;
     const g = ctx.createGain();
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(Math.max(0.0001, v || 0.18), t + 0.05);
+    g.gain.exponentialRampToValueAtTime(Math.max(0.0001, v || 0.06), t + 0.05);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(g); g.connect(dest || master); o.start(t); o.stop(t + dur + 0.05);
+    o.connect(g); g.connect(dest || sfx); o.start(t); o.stop(t + dur + 0.05);
   }
-  function pad(t) {
-    const base = ROOT / 2;
-    [base, base * 1.5, base * 2].forEach(f => tone(f, t, 4.4, 'sine', 0.05));
-  }
-  function arp(t) {
-    const oct = scene === 'play' ? 2 : 1;
-    const step = SCALE[Math.floor(Math.random() * SCALE.length)];
-    tone(ROOT * oct * Math.pow(2, step / 12), t, 1.7, 'triangle', scene === 'play' ? 0.16 : 0.12);
-    if (Math.random() < 0.5) {
-      const s2 = SCALE[Math.floor(Math.random() * SCALE.length)];
-      tone(ROOT * oct * Math.pow(2, s2 / 12), t + 0.55, 1.2, 'sine', 0.07);
-    }
-  }
-  function loop() {
-    if (!on) return;
-    const t = ctx.currentTime;
-    arp(t);
-    if (Math.random() < 0.5) pad(t);
-    timer = setTimeout(loop, 1400 + Math.random() * 600);
-  }
-  function fade(to, sec) {
-    if (!master) return;
-    const n = ctx.currentTime;
-    const target = Math.max(0.0001, to * vol);
-    master.gain.cancelScheduledValues(n);
-    master.gain.setValueAtTime(Math.max(0.0001, master.gain.value), n);
-    master.gain.exponentialRampToValueAtTime(target, n + sec);
-  }
-  /* 背景音乐改成走全站 audio.js 的真实曲目（/music/*.mp3）；本模块只留胜利小曲和音量。
-   * 「音乐来源」存在 localStorage：
-   *   go_music_src = 'home' → 跟随主页（audio.js 按时间挑场景）
-   *   go_music_src = 'own'  → 五子棋自选（manifest 里的 gomoku 场景；go_music_track 指定先放哪首） */
-  function musicSrc() { try { return localStorage.getItem('go_music_src') === 'own' ? 'own' : 'home'; } catch (e) { return 'home'; } }
-  function musicTrack() { try { return localStorage.getItem('go_music_track') || ''; } catch (e) { return ''; } }
-  function start() {
-    if (!wants) return;
-    if (!ctx && !build()) return;
-    if (ctx.state === 'suspended') { const p = ctx.resume(); if (p && p.catch) p.catch(() => {}); }
-    on = true;
-    if (GA && GA.startBgm) {
-      const own = musicSrc() === 'own';
-      GA.startBgm(own ? 'gomoku' : undefined);
-      const tid = own ? musicTrack() : '';
-      if (tid && GA.loadManifest) {
-        GA.loadManifest().then(function () {
-          if (!wants || !on) return;
-          var cur = '';
-          try { cur = (GA.state && GA.state().id) || ''; } catch (e) {}
-          if (cur !== tid) GA.playById(tid);   // 已经在放这首就别从头再来
-        });
-      }
-    } else { fade(0.2, 0.8); if (!timer) loop(); }
-  }
-  function stop() {
-    on = false;
-    if (timer) { clearTimeout(timer); timer = null; }
-    if (GA && GA.stopBgm) GA.stopBgm(); else if (master) fade(0.0001, 0.5);
-  }
-  function toggle() {
-    wants = GA ? !GA.toggleMute() : !wants;   // 静音状态全站共用一份
-    if (wants) start(); else stop();
-    return wants;
-  }
-  /* 胜利小曲：C 大调五声、慢速、只用 sine / 三角波，配一段低音铺底（约 11 秒，放完即止） */
   const VICTORY_NOTES = [
     [0.0, 130.81, 4.2, 'sine', 0.045],
     [4.4, 196.00, 3.4, 'sine', 0.04],
@@ -1297,8 +1276,8 @@ const MUSIC = (() => {
     for (const [dt, f, dur, type, v] of VICTORY_NOTES) tone(f, t + dt, dur, type, v, sfx);
   }
   function victory() {
-    if (!wants) { pendingVictory = false; return; }   // 静音时不出声
-    if (!ctx) { pendingVictory = true; return; }      // 用户还没交互：不提前创建 AudioContext
+    if (muted()) { pendingVictory = false; return; }   // 静音时不出声
+    if (!ctx) { pendingVictory = true; return; }       // 用户还没交互：不提前创建 AudioContext
     if (ctx.state === 'running') {
       pendingVictory = false;
       try { playVictoryTheme(); } catch (e) { /* 音频出问题不影响棋局 */ }
@@ -1320,23 +1299,23 @@ const MUSIC = (() => {
     else done();
   }
   function setVol(v) {
-    vol = GA ? GA.setVol(v) : Math.max(0, Math.min(1, Number(v) || 0));
-    if (ctx) { if (on) fade(0.2, 0.25); if (sfx) sfx.gain.setValueAtTime(Math.max(0.0001, vol), ctx.currentTime); }
-    return vol;
+    const g = A();
+    const nv = (g && g.setVol) ? g.setVol(v) : Math.max(0, Math.min(1, Number(v) || 0));
+    if (ctx && sfx) sfx.gain.setValueAtTime(Math.max(0.0001, nv), ctx.currentTime);
+    return nv;
   }
   return {
-    get on() { return on; }, get wants() { return wants; }, get vol() { return vol; },
+    get on() { const g = A(); return g ? (g.bgmOn && !g.muted) : false; },
+    get wants() { const g = A(); return g ? !g.muted : false; },
+    get vol() { return vol(); },
+    get src() { return srcOf(); },
+    get started() { return started; },
     get victoryPlayed() { return victoryPlayed; },
-    init() {
-      if (GA) { wants = !GA.muted; vol = GA.vol; }
-    },
-    persist() {},   // 音量 / 静音由 audio.js 统一持久化
-    toggle, start, stop, victory, setVol, setScene(s) { scene = s; },
-    applySettings(st) {
-      vol = st.vol; wants = !st.muted;
-      if (!wants) stop(); else start();
-      if (ctx && sfx && on) { fade(0.2, 0.25); sfx.gain.setValueAtTime(Math.max(0.0001, vol), ctx.currentTime); }
-    },
+    init() {},            // 状态全部来自 audio.js，不再维护影子副本
+    persist() {},         // 音量 / 静音 / 来源都由 audio.js + localStorage 自己持久化
+    toggle, start, stop, victory, setVol,
+    setScene(s) {},       // 曲目场景由「音乐来源」决定，这里不再切
+    applySettings() { if (ctx && sfx) sfx.gain.setValueAtTime(Math.max(0.0001, vol()), ctx.currentTime); },
     flush() { if (pendingVictory) { pendingVictory = false; victory(); } }
   };
 })();
@@ -1365,20 +1344,23 @@ function paintBgm() {
 }
 $('bgmBtn').onclick = () => {
   const A = window.WNAV_AUDIO;
-  const playing = A ? (A.bgmOn && !A.muted) : MUSIC.on;
-  if (playing) {
-    MUSIC.toggle();                       /* 正在放 → 静音并停 */
+  if (!A) return;
+  if (A.bgmOn && !A.muted) {
+    A.setMuted(true);                 /* 在放 → 关：全站静音 + 停 */
   } else {
-    if (A && A.muted) A.setMuted(false);  /* 没在放 → 解除静音 */
-    MUSIC.init();                         /* 刷新 wants / vol */
-    MUSIC.start();                        /* 并真的开播 */
+    if (A.muted) A.setMuted(false);   /* 没在放 → 解除静音 */
+    MUSIC.stop();                     /* 先掐掉可能残留的一路 */
+    MUSIC.start();                    /* 再按「音乐来源」起唯一一路 */
   }
   paintBgm();
+  setTimeout(paintBgm, 300);          /* audio.js 起播是异步的，回头再刷一次图标 */
 };
 document.addEventListener('click', () => {
-  if (MUSIC.wants && !MUSIC.on) { MUSIC.start(); paintBgm(); }
+  /* 首次交互才起播（浏览器要求手势）；只起一次，之后由 ♪ 和设置面板控制 */
+  if (!MUSIC.started && !AUDIO_MUTED()) { MUSIC.start(); paintBgm(); }
   MUSIC.flush();   // 胜利时若还没交互被挂起，第一次点击补放
 }, { once: false });
+function AUDIO_MUTED() { const A = window.WNAV_AUDIO; return A ? A.muted : false; }
 
 /* ---------------- 棋盘绘制 ---------------- */
 const grid = $('grid');
@@ -2122,14 +2104,14 @@ window.addEventListener('beforeunload', () => { if (es) try { es.close(); } catc
     if(!b) return;
     mtrack = b.dataset.k; msrc = 'own'; apply();
     var A = window.WNAV_AUDIO;
-    if (A && A.playById) {
-      /* 清单是异步拉的：没拉到时 playById 找不到曲目，所以先等清单再点播 */
-      var ready = A.loadManifest ? A.loadManifest() : Promise.resolve();
-      ready.then(function () {
-        A.playById(mtrack);          /* 选歌会自动解除静音并立刻放这一首 */
-        if (typeof paintBgm === 'function') paintBgm();
-      });
-    }
+    if (!A || !A.playById) return;
+    if (A.muted) { if (typeof paintBgm === 'function') paintBgm(); return; }  /* 音乐关着只记住选择，别偷偷响 */
+    var ready = A.loadManifest ? A.loadManifest() : Promise.resolve();
+    ready.then(function () {
+      if (!A || A.muted) return;
+      A.playById(mtrack, 'gomoku');   /* 唯一一次起播：这首 + gomoku 场景其余 */
+      if (typeof paintBgm === 'function') paintBgm();
+    });
   });
 })();
 

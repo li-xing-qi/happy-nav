@@ -45,6 +45,10 @@
   var curIdx = -1;          // 此刻真正在放的那一副（ended 只认它）
   var errCount = 0;
   var needsGesture = false; // 自动播放被浏览器拦了，需要用户点一下
+  /* 起播代次：每次「手动改场景 / 手动点歌 / 停止」都 +1。
+   * startBgm 是异步拉完清单才开播的，代次对不上就直接作废，
+   * 否则「先 startBgm 再 playById」会让两首同时起播（交叉淡化期间听成两条音乐）。 */
+  var playToken = 0;
 
   function state() {
     return {
@@ -365,10 +369,12 @@
     if (playing) return true;
     playing = true;
     errCount = 0;
+    var my = ++playToken;
     fadeBgm(BGM_LEVEL, 1.2);
     emit();
 
     loadManifest().then(function (j) {
+      if (my !== playToken) return;      // 期间又换了场景 / 手动点了歌，这次作废
       if (!playing || muted) return;
       if (!j) { fallbackSynth(); return; }
       music.queue = buildQueue(music.scene);
@@ -380,6 +386,7 @@
 
   function setScene(scene) {
     if (!scene || scene === music.scene) return;
+    playToken++;
     music.scene = scene;
     music.queue = buildQueue(scene);
     music.idx = 0;
@@ -392,10 +399,12 @@
     return music.manifest ? music.manifest.tracks.slice() : [];
   }
 
-  function playById(id) {
+  function playById(id, scene) {
     var t = music.tracks[id];
     if (!t) return false;
     if (muted) setMuted(false);
+    playToken++;                          // 作废任何还在清单路上的 startBgm
+    if (scene) music.scene = scene;
     if (!music.scene) music.scene = sceneByClock();
     /* 手动点的这首放队首，后面接当前场景的其余曲目（否则「下一首」只会重放这一首） */
     var rest = buildQueue(music.scene).filter(function (x) { return x.id !== id; });
@@ -428,6 +437,7 @@
   }
 
   function stopBgm(silent) {
+    playToken++;                          // 停掉之后，任何在途的异步起播一律作废
     if (!playing && !wanted) { if (!silent) emit(); return; }
     playing = false;
     wanted = false;
