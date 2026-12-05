@@ -163,9 +163,46 @@
   #join{align-items:flex-start;}
   .jlink{min-height:40px;display:inline-flex;align-items:center;padding:8px 2px;font-size:13px;}
 }
+
+  /* ================= 背景层（与首页同一套宣纸/天空/深海） =================
+     2026-12-04 新增：此前聊天室是纯白底，与首页/与鱼观感差距明显。 */
+  #bg{position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none;background:#fff;}
+  #bg .bgl{position:absolute;inset:0;background-repeat:no-repeat;background-position:center;
+    background-size:cover;transition:opacity .5s ease;}
+  #bg .bgl[data-v="white"]{background-color:#fcfcfb;background-image:url('/bg/white.jpg?v=3');opacity:1;}
+  #bg .bgl[data-v="sky"]{background-color:#eef7ff;background-image:url('/bg/sky.jpg?v=3');opacity:0;}
+  #bg .bgl[data-v="sea"]{background-color:#0b2b3d;background-image:url('/bg/sea.jpg?v=3');opacity:0;}
+  html[data-bg="sky"] #bg .bgl[data-v="white"],html[data-bg="sea"] #bg .bgl[data-v="white"]{opacity:0;}
+  html[data-bg="sky"] #bg .bgl[data-v="sky"]{opacity:1;}
+  html[data-bg="sea"] #bg .bgl[data-v="sea"]{opacity:1;}
+  @media (orientation:portrait) and (max-width:900px){
+    #bg .bgl[data-v="white"]{background-image:url('/bg/p-white.jpg?v=3');}
+    #bg .bgl[data-v="sky"]{background-image:url('/bg/p-sky.jpg?v=3');}
+    #bg .bgl[data-v="sea"]{background-image:url('/bg/p-sea.jpg?v=3');}
+  }
+  #bg::after{content:'';position:absolute;inset:0;pointer-events:none;
+    background:linear-gradient(180deg,rgba(255,255,255,.20),rgba(255,255,255,.34) 46%,rgba(255,255,255,.46));}
+  html[data-bg="sea"] #bg::after{background:linear-gradient(180deg,rgba(13,53,80,.34),rgba(9,39,57,.48) 55%,rgba(6,27,42,.62));}
+  #room,#join{background:transparent !important;}
+  body{background:transparent !important;}
+
+  /* 2026-12-04：天空/深海背景上文字对比度不足（次要文字发灰、几乎看不清）。
+     这两套背景偏深或偏花，给正文区垫一层半透明纸色并加深次要文字。 */
+  html[data-bg="sky"] body{--ink-2:#3d4d5a;--ink-3:#5d6e7c;}
+  html[data-bg="sky"] #bg::after{
+    background:linear-gradient(180deg,rgba(255,255,255,.46),rgba(255,255,255,.56) 46%,rgba(255,255,255,.66));}
+  html[data-bg="sea"] body{--ink:#0e1a22;--ink-2:#33475a;--ink-3:#556b7d;}
+  html[data-bg="sea"] #bg::after{
+    background:linear-gradient(180deg,rgba(232,244,250,.50),rgba(232,244,250,.60) 46%,rgba(232,244,250,.70));}
 </style>
 </head>
 <body>
+<div id="bg" aria-hidden="true">
+  <div class="bgl" data-v="white"></div>
+  <div class="bgl" data-v="sky"></div>
+  <div class="bgl" data-v="sea"></div>
+</div>
+
 
 <!-- ================= 进门 ================= -->
 <div id="join">
@@ -320,7 +357,7 @@ async function loadEarlier() {
 }
 
 /* ---------------- 进门 ---------------- */
-/* 名字统一读账号名；uid 只用于服务端座位/日志，不在界面展示。 */
+/* 名字/ID 统一读账号：昵称用账号名，ID 用账号 uid；改显示名请到「我的账号」改账号名。 */
 let ACCOUNT_NAME = '我';
 let ACCOUNT_UID = '';
 const accountReady = fetch('/api/auth/me', { credentials: 'same-origin' })
@@ -373,7 +410,7 @@ async function enterRoom() {
 
   CODE = r.code; ME = r.name; MAXUP = r.maxUpload || MAXUP;
   ACCOUNT_UID = r.uid || ACCOUNT_UID;
-  if ($('selfTxt')) $('selfTxt').textContent = '我：' + (ME || '我');
+  if ($('selfTxt')) $('selfTxt').textContent = '我：' + (ME || '我') + (ACCOUNT_UID ? '（ID ' + ACCOUNT_UID + '）' : '');
   stickers = r.stickers || [];
   localStorage.setItem('wx_name', ME);
   localStorage.setItem('wx_last_room', CODE);
@@ -445,7 +482,7 @@ function updatePeer(peer, members) {
      act 由她自己上报（45 秒有效），过期就自动退回「在线 / 离线中」。
      注意：act 是空串时不要留一个孤零零的「 · 」。 */
   const act = peer && peer.act ? String(peer.act) : '';
-  const who = peer ? peer.name : '';
+  const who = peer ? (peer.name + (peer.uid ? '（ID ' + peer.uid + '）' : '')) : '';
   $('peerTxt').textContent = peer
     ? (who + ' · ' + (act || (on ? '在线' : '离线中')))
     : (members && members.length ? '等待对方进入…' : '等待对方进入…');
@@ -502,7 +539,7 @@ function renderMsg(m, before) {
       inner.push(`<div class="imgmsg"><img src="${esc(m.url)}" alt="图片" loading="lazy" data-full="${esc(m.url)}"></div>`);
     }
     row.innerHTML = `<div class="av">${initial}</div>
-      <div class="col">${me ? '' : `<div class="who">${esc(m.name || '')}</div>`}${inner.join('')}
+      <div class="col">${me ? '' : `<div class="who">${esc(m.name || '')}${m.uid ? ' · ' + esc(m.uid) : ''}</div>`}${inner.join('')}
       <div class="time">${hhmm(m.at)}</div></div>`;
     row.querySelectorAll('img[data-full]').forEach(img => {
       img.onclick = () => openLightbox(img.dataset.full);
@@ -680,6 +717,21 @@ setInterval(loadMood, 60000);
 if (qs.get('room')) enterRoom();
 else $('roomIn').focus();
 window.addEventListener('beforeunload', () => { if (es) try { es.close(); } catch (e) {} });
+</script>
+<script>
+/* 背景主题：与首页共用同一个 localStorage 键 */
+(function(){
+  var KEY='hn_bg', saved=null;
+  try{ saved=localStorage.getItem(KEY); }catch(e){}
+  if(!saved || ['white','sky','sea'].indexOf(saved)<0) saved='white';
+  document.documentElement.setAttribute('data-bg',saved);
+  window.__setBg=function(v){
+    if(['white','sky','sea'].indexOf(v)<0) return;
+    document.documentElement.setAttribute('data-bg',v);
+    try{ localStorage.setItem(KEY,v); }catch(e){}
+  };
+  window.__getBg=function(){ return document.documentElement.getAttribute('data-bg')||'white'; };
+})();
 </script>
 </body>
 </html>

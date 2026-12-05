@@ -14,7 +14,7 @@
     --ink:#141414; --ink-2:#5c5c5c; --ink-3:#9a9a9a;
     --line:#e8e6e2; --line-2:#d8d5cf; --grid:#dcd9d2;
     --paper:#ffffff; --paper-2:#f7f6f3; --paper-3:#efeeea;
-    --accent:#1f7a6a; --accent-soft:#e8f6f2; --grad:linear-gradient(135deg,#f1fbf8 0%,#ffffff 72%);
+    --accent:#2f6f6a; --accent-soft:#eaf5f3; --grad:linear-gradient(135deg,#f1fbf8 0%,#ffffff 72%);
     --seal:var(--accent); --black:#1c1c1c; --white:#ffffff;
     --r:14px;
   }
@@ -41,7 +41,7 @@
     font-size:15px;color:var(--ink);outline:none;transition:border-color .15s;}
   .jinput:focus{border-color:var(--ink);}
   #roomIn{letter-spacing:.24em;font-weight:700;text-transform:uppercase;}
-  .jbtn{margin-top:22px;width:100%;padding:14px;border:none;border-radius:11px;background:var(--ink);
+  .jbtn{margin-top:22px;width:100%;padding:14px;border:none;border-radius:11px;background:#2f6f6a;
     color:#fff;font-size:15px;font-weight:600;letter-spacing:.06em;transition:opacity .15s,transform .1s;}
   .jbtn:hover{opacity:.9;}
   .jbtn:active{transform:scale(.99);}
@@ -122,7 +122,7 @@
   .btn{flex:1 1 auto;padding:12px;border:1px solid var(--line-2);border-radius:11px;background:#fff;color:var(--ink);
     font-size:14px;font-weight:600;letter-spacing:.04em;transition:background .14s,opacity .14s;}
   .btn:hover{background:var(--paper-2);}
-  .btn.primary{background:var(--ink);color:#fff;border-color:var(--ink);}
+  .btn.primary{background:#2f6f6a;color:#fff;border-color:#2f6f6a;}
   .btn.primary:hover{opacity:.9;}
   .btn:disabled{opacity:.4;cursor:default;}
   .hint{font-size:11.5px;line-height:1.7;color:var(--ink-3);}
@@ -279,7 +279,7 @@ html[data-go-scene="stone"]{--paper:#f3f4f2;--line:#e1e4e1;--line-2:#cbd0cd;--gr
 html[data-go-scene="sky"]{--paper:#f2f8fc;--line:#dfebf3;--line-2:#c7dce9;--grid:#c2d6e4;}
 html[data-go-scene="paper"] #room,html[data-go-scene="paper"] #join{
   background-image:repeating-linear-gradient(0deg,rgba(150,120,70,.028) 0 1px,transparent 1px 5px),
-    radial-gradient(700px 400px at 50% -10%,rgba(230,205,160,.28),transparent 70%);}
+    radial-gradient(700px 400px at 50% 8%,rgba(230,205,160,.28),transparent 70%);}
 html[data-go-scene="bamboo"] #room,html[data-go-scene="bamboo"] #join{
   background-image:
     repeating-linear-gradient(93deg,transparent 0 108px,rgba(64,120,72,.055) 108px 120px,transparent 120px 286px),
@@ -287,7 +287,7 @@ html[data-go-scene="bamboo"] #room,html[data-go-scene="bamboo"] #join{
     radial-gradient(ellipse 90px 18px at 21% 43%,rgba(70,132,80,.13),transparent 72%),
     radial-gradient(ellipse 120px 22px at 86% 24%,rgba(70,132,80,.15),transparent 72%),
     radial-gradient(ellipse 100px 18px at 78% 66%,rgba(70,132,80,.10),transparent 72%),
-    radial-gradient(800px 460px at 12% -12%,rgba(138,190,140,.26),transparent 68%);}
+    radial-gradient(800px 460px at 12% 8%,rgba(138,190,140,.26),transparent 68%);}
 html[data-go-scene="stone"] #room,html[data-go-scene="stone"] #join{
   background-image:
     repeating-linear-gradient(45deg,rgba(90,100,98,.026) 0 2px,transparent 2px 14px),
@@ -295,7 +295,7 @@ html[data-go-scene="stone"] #room,html[data-go-scene="stone"] #join{
     radial-gradient(circle 140px at 82% 72%,rgba(120,132,128,.08),transparent 72%);}
 html[data-go-scene="sky"] #room,html[data-go-scene="sky"] #join{
   background-image:
-    radial-gradient(900px 420px at 50% -14%,rgba(150,205,240,.28),transparent 70%),
+    radial-gradient(900px 420px at 50% 8%,rgba(150,205,240,.28),transparent 70%),
     radial-gradient(600px 400px at 100% 100%,rgba(180,220,245,.20),transparent 70%);}
 
 /* ---------- 棋盘材质 ---------- */
@@ -422,45 +422,58 @@ html[data-go-line="deep"] .grid .cell{border-right-width:1.5px;border-bottom-wid
 }
 @media (prefers-reduced-motion: reduce){ #gb .bgl{animation:none;transform:scale(1.04);} }
 
+/* 2026-12-04：把原本挂在 #room/#join 上、却被 background:none 覆盖而从未生效的
+   主题纹理并入 #gb .bgl，并提高可见度（原来 .026~.055 肉眼几乎看不出）。 */
+html[data-go-scene="paper"] #gb .bgn{opacity:.5;background-image:
+  repeating-linear-gradient(0deg,rgba(150,120,70,.075) 0 1px,transparent 1px 5px);}
+html[data-go-scene="bamboo"] #gb .bgn{opacity:.55;background-image:
+  repeating-linear-gradient(93deg,transparent 0 108px,rgba(64,120,72,.13) 108px 120px,transparent 120px 286px);}
+html[data-go-scene="stone"] #gb .bgn{opacity:.5;background-image:
+  repeating-linear-gradient(45deg,rgba(90,100,98,.075) 0 2px,transparent 2px 14px);}
+html[data-go-scene="sky"] #gb .bgn{opacity:.5;background-image:
+  repeating-linear-gradient(2deg,rgba(120,72,30,.12) 0 1px,transparent 1px 9px);}
+html[data-go-scene="white"] #gb .bgn{opacity:.35;background-image:
+  repeating-linear-gradient(0deg,rgba(140,140,130,.05) 0 1px,transparent 1px 6px);}
+
 /* 五子棋：纸 / 竹 / 石 / 天 四套（配色沿用 --paper，只把平涂换成有层次的渲染） */
 html[data-go-scene] #gb{background-color:var(--paper);}
 html[data-go-scene] #join,html[data-go-scene] #room{background:none !important;}
 html[data-go-scene="white"] #gb .bgl{background-image:
-  radial-gradient(1000px 640px at 50% -20%,rgba(255,255,255,1),rgba(255,255,255,0) 60%),
-  radial-gradient(720px 520px at 88% 116%,rgba(236,236,232,.42),rgba(255,255,255,0) 66%),
+  radial-gradient(1000px 640px at 50% 8%,rgba(255,255,255,1),rgba(255,255,255,0) 60%),
+  radial-gradient(720px 520px at 88% 88%,rgba(236,236,232,.42),rgba(255,255,255,0) 66%),
   radial-gradient(620px 440px at 6% 96%,rgba(243,243,239,.55),rgba(255,255,255,0) 68%),
-  repeating-linear-gradient(0deg,rgba(140,140,130,.010) 0 1px,rgba(255,255,255,0) 1px 6px),
+  repeating-linear-gradient(0deg,rgba(140,140,130,0.026) 0 1px,rgba(255,255,255,0) 1px 6px),
   linear-gradient(180deg,#ffffff,#fdfdfc 60%,#f7f7f5);}
 html[data-go-scene="paper"] #gb .bgl{background-image:
-  radial-gradient(1150px 700px at 16% -14%,rgba(255,249,236,.92),rgba(255,255,255,0) 60%),
-  radial-gradient(900px 620px at 86% 116%,rgba(224,202,166,.34),rgba(255,255,255,0) 64%),
+  radial-gradient(1150px 700px at 16% 8%,rgba(255,249,236,.92),rgba(255,255,255,0) 60%),
+  radial-gradient(900px 620px at 86% 88%,rgba(224,202,166,.34),rgba(255,255,255,0) 64%),
   radial-gradient(700px 480px at 62% 46%,rgba(255,252,242,.55),rgba(255,255,255,0) 70%),
-  repeating-linear-gradient(0deg,rgba(150,120,70,.011) 0 1px,rgba(255,255,255,0) 1px 7px),
+  repeating-linear-gradient(0deg,rgba(150,120,70,0.029) 0 1px,rgba(255,255,255,0) 1px 7px),
   linear-gradient(180deg,#fdfbf5,#faf5ea 58%,#f4ebdc);}
 html[data-go-scene="bamboo"] #gb .bgl{background-image:
-  repeating-linear-gradient(94deg,rgba(255,255,255,0) 0 86px,rgba(74,124,80,.055) 86px 94px,rgba(255,255,255,0) 94px 232px),
-  repeating-linear-gradient(87deg,rgba(255,255,255,0) 0 148px,rgba(74,124,80,.045) 148px 160px,rgba(255,255,255,0) 160px 318px),
+  repeating-linear-gradient(94deg,rgba(255,255,255,0) 0 86px,rgba(74,124,80,0.143) 86px 94px,rgba(255,255,255,0) 94px 232px),
+  repeating-linear-gradient(87deg,rgba(255,255,255,0) 0 148px,rgba(74,124,80,0.117) 148px 160px,rgba(255,255,255,0) 160px 318px),
   radial-gradient(ellipse 54px 13px at 13% 18%,rgba(88,150,92,.20),rgba(255,255,255,0) 70%),
   radial-gradient(ellipse 46px 11px at 20% 27%,rgba(88,150,92,.16),rgba(255,255,255,0) 70%),
   radial-gradient(ellipse 60px 14px at 30% 14%,rgba(88,150,92,.15),rgba(255,255,255,0) 70%),
   radial-gradient(ellipse 50px 12px at 80% 22%,rgba(88,150,92,.17),rgba(255,255,255,0) 70%),
   radial-gradient(ellipse 58px 13px at 88% 34%,rgba(88,150,92,.14),rgba(255,255,255,0) 70%),
   radial-gradient(ellipse 52px 12px at 68% 78%,rgba(88,150,92,.13),rgba(255,255,255,0) 70%),
-  radial-gradient(940px 600px at 14% -12%,rgba(164,216,152,.40),rgba(255,255,255,0) 66%),
+  radial-gradient(940px 600px at 14% 8%,rgba(164,216,152,.40),rgba(255,255,255,0) 66%),
   linear-gradient(180deg,#f7fbf4,#f1f7ee 62%,#e9f1e5);}
 html[data-go-scene="stone"] #gb .bgl{background-image:
   radial-gradient(circle 260px at 16% 22%,rgba(146,155,150,.15),rgba(255,255,255,0) 70%),
   radial-gradient(circle 320px at 80% 76%,rgba(136,146,142,.12),rgba(255,255,255,0) 72%),
   radial-gradient(circle 180px at 58% 34%,rgba(160,168,164,.10),rgba(255,255,255,0) 70%),
-  radial-gradient(780px 470px at 50% -20%,rgba(255,255,255,.92),rgba(255,255,255,0) 62%),
-  repeating-linear-gradient(46deg,rgba(90,100,98,.024) 0 2px,rgba(255,255,255,0) 2px 20px),
+  radial-gradient(780px 470px at 50% 8%,rgba(255,255,255,.92),rgba(255,255,255,0) 62%),
+  repeating-linear-gradient(46deg,rgba(90,100,98,0.062) 0 2px,rgba(255,255,255,0) 2px 20px),
   linear-gradient(180deg,#f8f9f7,#f2f4f1 60%,#eceeeb);}
 html[data-go-scene="sky"] #gb .bgl{background-image:
   radial-gradient(ellipse 430px 190px at 22% 20%,rgba(255,255,255,.96),rgba(255,255,255,0) 70%),
   radial-gradient(ellipse 520px 220px at 74% 36%,rgba(255,255,255,.9),rgba(255,255,255,0) 72%),
   radial-gradient(ellipse 700px 260px at 44% 76%,rgba(212,234,250,.9),rgba(255,255,255,0) 74%),
   radial-gradient(ellipse 380px 150px at 92% 84%,rgba(255,255,255,.8),rgba(255,255,255,0) 72%),
-  radial-gradient(940px 560px at 50% -22%,rgba(150,205,240,.44),rgba(255,255,255,0) 66%),
+  radial-gradient(940px 560px at 50% 8%,rgba(150,205,240,.44),rgba(255,255,255,0) 66%),
   linear-gradient(180deg,#f5fafd,#f0f7fc 62%,#e8f3fa);}
 </style>
 </head>
@@ -478,7 +491,7 @@ html[data-go-scene="sky"] #gb .bgl{background-image:
            autocapitalize="characters" spellcheck="false">
     <button class="jbtn" id="enterBtn">进入房间</button>
     <div class="jrow">
-      <button class="jlink" id="randBtn">🎲 随机开一间</button>
+      <button class="jlink" id="randBtn">随机开一间</button>
       <a class="jlink" href="/">← 回大厅</a>
     </div>
     <div class="jmsg" id="joinMsg"></div>
