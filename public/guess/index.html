@@ -43,9 +43,9 @@
   .field label{display:block;font-size:11px;letter-spacing:.16em;color:var(--ink-3);margin-bottom:7px;}
   .jinput{width:100%;padding:13px 14px;border:1px solid var(--line-2);border-radius:11px;background:#fff;
     font-size:15px;color:var(--ink);outline:none;transition:border-color .15s;}
-  .jinput:focus{border-color:var(--ink);}
+  .jinput:focus{border-color:#3a5f9e;}
   #roomIn{letter-spacing:.2em;font-weight:700;text-transform:uppercase;}
-  .jbtn{margin-top:8px;width:100%;padding:14px;border:none;border-radius:12px;background:var(--ink);
+  .jbtn{margin-top:8px;width:100%;padding:14px;border:none;border-radius:12px;background:#3a5f9e;
     color:#fff;font-size:15px;font-weight:600;letter-spacing:.06em;transition:opacity .15s,transform .1s;}
   .jbtn:hover{opacity:.9;}
   .jbtn:active{transform:scale(.99);}
@@ -95,6 +95,11 @@
   .stage{flex:1 1 auto;overflow-y:auto;width:100%;max-width:920px;margin:0 auto;
     padding:16px 14px 22px;min-height:0;}
   .stage .col{display:flex;flex-direction:column;gap:14px;min-width:0;}
+  .stage .col.side{margin-top:14px;}
+  @media (min-width:900px){
+    .stage{display:grid;grid-template-columns:minmax(0,1.28fr) minmax(300px,.72fr);gap:14px;align-items:start;}
+    .stage .col.side{margin-top:0;}
+  }
 
   /* 状态卡 */
   .status{border:1px solid var(--line);border-radius:16px;background:#fff;padding:20px;
@@ -128,7 +133,7 @@
     font-size:13px;font-weight:600;color:var(--ink);transition:background .14s,border-color .14s;}
   .btn:hover{background:var(--paper-2);}
   .btn:disabled{opacity:.42;cursor:default;}
-  .btn.primary{background:var(--ink);border-color:var(--ink);color:#fff;}
+  .btn.primary{background:#3a5f9e;border-color:#3a5f9e;color:#fff;}
   .btn.primary:hover{opacity:.9;}
   .btn.safe{color:var(--green);}
   .btn.safe:hover{background:#eaf6ee;border-color:#bfe3cb;}
@@ -140,7 +145,7 @@
   .wordbox{display:flex;gap:8px;margin-top:12px;}
   .wordbox input{flex:1 1 auto;min-width:0;padding:12px 14px;border:1px solid var(--line-2);border-radius:11px;
     font-size:15px;outline:none;color:var(--ink);background:#fff;}
-  .wordbox input:focus{border-color:var(--ink);}
+  .wordbox input:focus{border-color:#3a5f9e;}
   .wordbox input:disabled{background:var(--paper-2);}
   .submitted{margin-top:12px;font-size:13px;line-height:1.8;color:var(--ink-2);}
   .submitted b{font-size:16px;color:var(--seal);word-break:break-word;}
@@ -162,8 +167,8 @@
   .ansbox{display:flex;gap:8px;}
   .ansbox input{flex:1 1 auto;min-width:0;padding:11px 13px;border:1px solid var(--line-2);border-radius:10px;
     font-size:15px;outline:none;color:var(--ink);background:#fff;}
-  .ansbox input:focus{border-color:var(--ink);}
-  .ansbox button{flex:0 0 auto;padding:0 18px;border:none;border-radius:10px;background:var(--ink);color:#fff;
+  .ansbox input:focus{border-color:#3a5f9e;}
+  .ansbox button{flex:0 0 auto;padding:0 18px;border:none;border-radius:10px;background:#3a5f9e;color:#fff;
     font-size:13.5px;font-weight:600;}
   .ansbox button:hover{opacity:.9;}
   .judgebox{display:flex;flex-wrap:wrap;gap:8px;align-items:center;}
@@ -198,21 +203,9 @@
   .chatlog{display:flex;flex-direction:column;gap:8px;max-height:340px;overflow-y:auto;padding:10px 2px 2px;min-height:60px;}
   .msg{font-size:13px;line-height:1.55;max-width:92%;padding:7px 11px;border-radius:12px;word-break:break-word;}
   .msg.them{background:var(--paper-3);color:var(--ink);align-self:flex-start;border-bottom-left-radius:4px;}
-  .msg.me{background:var(--ink);color:#fff;align-self:flex-end;border-bottom-right-radius:4px;}
+  .msg.me{background:#3a5f9e;color:#fff;align-self:flex-end;border-bottom-right-radius:4px;}
   .msg .who{display:block;font-size:10px;font-weight:600;opacity:.65;margin-bottom:2px;}
   .msg .mt{font-size:9.5px;opacity:.5;margin-left:6px;font-variant-numeric:tabular-nums;}
-
-  /* 聊天并进状态卡：同一张卡下半部分就是聊天记录，不再单独占一栏 */
-  .chatmerge{border-top:1px dashed var(--line);margin-top:15px;padding-top:12px;}
-  .chatmerge .chatlog{max-height:230px;}
-
-  /* 底部常驻的待回答 / 待判定条：不用往上翻 */
-  .pendingbar{border:1px solid #d8e3f5;background:#f7faff;border-radius:12px;padding:10px 12px;margin-bottom:8px;}
-  .pendingbar .pb-top{display:flex;align-items:center;gap:8px;}
-  .pendingbar .pb-text{font-size:14px;line-height:1.65;color:var(--ink);margin-top:6px;word-break:break-word;}
-  .pendingbar .pb-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:9px;}
-  .pendingbar .pb-actions input{flex:1 1 140px;min-width:0;padding:8px 10px;border:1px solid var(--line-2);
-    border-radius:9px;font-size:13px;outline:none;color:var(--ink);}
 
   .logbox{border:1px solid var(--line);border-radius:12px;background:var(--paper-2);padding:10px 14px;}
   .logbox summary{font-size:11.5px;color:var(--ink-2);cursor:pointer;letter-spacing:.04em;}
@@ -226,15 +219,15 @@
   .modes{display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap;}
   .modes button{padding:7px 14px;border:1px solid var(--line);border-radius:99px;background:#fff;
     font-size:12.5px;color:var(--ink-2);transition:background .14s,color .14s,border-color .14s;}
-  .modes button.on{background:var(--ink);border-color:var(--ink);color:#fff;}
+  .modes button.on{background:#3a5f9e;border-color:#3a5f9e;color:#fff;}
   .modes button:disabled{opacity:.42;cursor:default;}
   .modes button.answermode{background:var(--accent);border-color:var(--accent);color:#fff;}
   .cline{display:flex;gap:8px;}
   .cline input{flex:1 1 auto;min-width:0;padding:12px 14px;border:1px solid var(--line-2);border-radius:12px;
     font-size:14.5px;outline:none;color:var(--ink);background:#fff;}
-  .cline input:focus{border-color:var(--ink);}
+  .cline input:focus{border-color:#3a5f9e;}
   .cline input:disabled{background:var(--paper-2);}
-  .cline button{flex:0 0 auto;padding:0 20px;border:none;border-radius:12px;background:var(--ink);color:#fff;
+  .cline button{flex:0 0 auto;padding:0 20px;border:none;border-radius:12px;background:#3a5f9e;color:#fff;
     font-size:14px;font-weight:600;transition:opacity .14s;}
   .cline button:hover{opacity:.9;}
   .cline button:disabled{opacity:.4;cursor:default;}
@@ -251,7 +244,7 @@
   .mrow{display:flex;gap:10px;}
   .mrow button{flex:1 1 0;padding:11px;border:1px solid var(--line-2);border-radius:10px;background:#fff;
     font-size:13px;font-weight:600;color:var(--ink);}
-  .mrow button.yes{background:var(--ink);border-color:var(--ink);color:#fff;}
+  .mrow button.yes{background:#3a5f9e;border-color:#3a5f9e;color:#fff;}
 
   @media (max-width:600px){
     #join{align-items:flex-start;}
@@ -264,9 +257,62 @@
     .btn{min-height:40px;}
     .chatlog{max-height:46vh;}
   }
+
+  /* ================= 背景层（与首页同一套宣纸/天空/深海） =================
+     2026-12-04 新增：此前这三个页面是纯白底，与首页/与鱼的观感差距明显。
+     做法与首页一致：固定在最底层、竖屏自动换竖版构图、不拦截点击。 */
+  #bg{position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none;background:#fff;}
+  #bg .bgl{position:absolute;inset:0;background-repeat:no-repeat;background-position:center;
+    background-size:cover;transition:opacity .5s ease;}
+  #bg .bgl[data-v="white"]{background-color:#fcfcfb;background-image:url('/bg/white.jpg?v=3');opacity:1;}
+  #bg .bgl[data-v="sky"]{background-color:#eef7ff;background-image:url('/bg/sky.jpg?v=3');opacity:0;}
+  #bg .bgl[data-v="sea"]{background-color:#0b2b3d;background-image:url('/bg/sea.jpg?v=3');opacity:0;}
+  html[data-bg="sky"] #bg .bgl[data-v="white"],html[data-bg="sea"] #bg .bgl[data-v="white"]{opacity:0;}
+  html[data-bg="sky"] #bg .bgl[data-v="sky"]{opacity:1;}
+  html[data-bg="sea"] #bg .bgl[data-v="sea"]{opacity:1;}
+  /* 竖屏专用构图：手机竖屏用横图会只截到中间一条 */
+  @media (orientation:portrait) and (max-width:900px){
+    #bg .bgl[data-v="white"]{background-image:url('/bg/p-white.jpg?v=3');}
+    #bg .bgl[data-v="sky"]{background-image:url('/bg/p-sky.jpg?v=3');}
+    #bg .bgl[data-v="sea"]{background-image:url('/bg/p-sea.jpg?v=3');}
+  }
+  /* 背景偏亮时给正文垫一层极淡的纸色，保证文字对比度 */
+  #bg::after{content:'';position:absolute;inset:0;pointer-events:none;
+    background:linear-gradient(180deg,rgba(255,255,255,.20),rgba(255,255,255,.34) 46%,rgba(255,255,255,.46));}
+  html[data-bg="sea"] #bg::after{background:linear-gradient(180deg,rgba(13,53,80,.34),rgba(9,39,57,.48) 55%,rgba(6,27,42,.62));}
+  /* 内容容器改为半透明，让背景透出来 */
+  #room,#join{background:transparent !important;}
+  body{background:transparent !important;}
+
+  /* 背景切换器（2026-12-04）：与首页「纯白 / 天空 / 深海」三选一保持一致，
+     选择存 localStorage 的 hn_bg 键，全站共用。 */
+  .bgpick{margin-top:14px;display:flex;align-items:center;justify-content:center;gap:8px;}
+  .bgpick span{font-size:11.5px;color:var(--ink-3);letter-spacing:.06em;}
+  .bgpick button{width:26px;height:26px;border-radius:8px;border:1px solid var(--line-2);
+    background:#fff;padding:0;position:relative;transition:transform .15s,border-color .15s;}
+  .bgpick button:hover{transform:scale(1.08);}
+  .bgpick button[aria-pressed="true"]{border-color:var(--ink);box-shadow:0 0 0 2px rgba(20,20,20,.12);}
+  .bgpick button[data-bg="white"]{background:linear-gradient(180deg,#fbfbfa,#fff);}
+  .bgpick button[data-bg="sky"]{background:linear-gradient(180deg,#e6f3ff,#fff);}
+  .bgpick button[data-bg="sea"]{background:linear-gradient(180deg,#123c58,#071e2d);}
+
+  /* 2026-12-04：天空/深海背景上文字对比度不足（次要文字发灰、几乎看不清）。
+     这两套背景偏深或偏花，给正文区垫一层半透明纸色并加深次要文字。 */
+  html[data-bg="sky"] body{--ink-2:#3d4d5a;--ink-3:#5d6e7c;}
+  html[data-bg="sky"] #bg::after{
+    background:linear-gradient(180deg,rgba(255,255,255,.46),rgba(255,255,255,.56) 46%,rgba(255,255,255,.66));}
+  html[data-bg="sea"] body{--ink:#0e1a22;--ink-2:#33475a;--ink-3:#556b7d;}
+  html[data-bg="sea"] #bg::after{
+    background:linear-gradient(180deg,rgba(232,244,250,.50),rgba(232,244,250,.60) 46%,rgba(232,244,250,.70));}
 </style>
 </head>
 <body>
+<div id="bg" aria-hidden="true">
+  <div class="bgl" data-v="white"></div>
+  <div class="bgl" data-v="sky"></div>
+  <div class="bgl" data-v="sea"></div>
+</div>
+
 
 <section id="join">
   <div class="jcard">
@@ -284,6 +330,13 @@
     <div class="jrow">
       <a class="jlink" href="/">返回首页</a>
     </div>
+    <div class="bgpick" id="bgPick" role="group" aria-label="背景">
+      <span>背景</span>
+      <button type="button" data-bg="white" aria-label="纯白" title="纯白"></button>
+      <button type="button" data-bg="sky" aria-label="天空" title="天空"></button>
+      <button type="button" data-bg="sea" aria-label="深海" title="深海"></button>
+    </div>
+
     <div id="joinMsg" class="jmsg"></div>
 
     <div class="rules">
@@ -318,7 +371,6 @@
 
   <footer class="composer">
     <div class="composer-in">
-      <div class="pendingbar hidden" id="pendingBar"></div>
       <div class="modes" id="modes">
         <button type="button" data-mode="ask">提问</button>
         <button type="button" data-mode="guess">猜词</button>
@@ -573,7 +625,7 @@
     /* 状态推送会重建 stage：先记住正在输入的内容与光标，避免对方发聊天时把
        写到一半的词 / 回答冲掉。 */
     var keep = {};
-    ['wordIn', 'input', 'judgeNote'].forEach(function (id) {
+    ['wordIn', 'ansIn', 'judgeNote'].forEach(function (id) {
       var el = $(id);
       if (!el) return;
       keep[id] = {
@@ -596,11 +648,9 @@
     if (st.timeline && st.timeline.length) main.push(renderTimeline(st));
     if (st.log && st.log.length) main.push(renderLog(st));
 
-    /* 聊天并进第一张状态卡，棋盘和聊天不再是两个来回看的框 */
-    var html = mergeChat(main.join(''), st);
-    stage.innerHTML = '<div class="col main">' + html + '</div>';
-
-    renderPendingBar(st);
+    stage.innerHTML =
+      '<div class="col main">' + main.join('') + '</div>' +
+      '<div class="col side">' + renderChat(st) + '</div>';
 
     Object.keys(keep).forEach(function (id) {
       var el = $(id);
@@ -618,64 +668,6 @@
 
     updateComposer(st);
     bindWordBox();
-
-    /* 轮到我回答时直接把光标放到输入框，不用再往上翻 */
-    if (st.pending && st.pending.id !== lastPendingId) {
-      lastPendingId = st.pending.id;
-      if (st.pending.needAnswer) {
-        setTimeout(function () {
-          var i = $('input');
-          if (i && !i.disabled && document.activeElement !== i) i.focus();
-        }, 40);
-      }
-    }
-  }
-
-  function mergeChat(html, st) {
-    var i = html.indexOf('</section>');
-    if (i < 0) return html;
-    return html.slice(0, i) + renderChatInline(st) + html.slice(i);
-  }
-
-  function renderChatInline(st) {
-    var msgs = st.chat || [];
-    var html = '<div class="chatmerge"><div class="ph">聊天 <span>' + msgs.length + ' 条</span></div>' +
-      '<div class="chatlog" id="chatLog">';
-    if (!msgs.length) {
-      html += '<div class="empty">还没有消息，先打个招呼。</div>';
-    } else {
-      html += msgs.map(function (m) {
-        return '<div class="msg ' + (m.mine ? 'me' : 'them') + '">' +
-          (m.mine ? '' : '<span class="who">' + esc(m.name) + '</span>') +
-          esc(m.text) + '<span class="mt">' + fmtTime(m.at) + '</span></div>';
-      }).join('');
-    }
-    return html + '</div></div>';
-  }
-
-  /* 底部常驻提示条：回答 / 判定都在输入框旁边完成 */
-  function renderPendingBar(st) {
-    var bar = $('pendingBar');
-    if (!bar) return;
-    var p = st.pending;
-    var show = !!(p && (p.needAnswer || p.needJudge));
-    bar.classList.toggle('hidden', !show);
-    if (!show) { bar.innerHTML = ''; return; }
-    var isQ = p.kind === 'q';
-    var head = '<div class="pb-top"><span class="kb' + (isQ ? '' : ' guess') + '">' + (isQ ? '提问' : '猜词') + '</span>' +
-      '<span class="pwho">' + esc(p.name) + '</span>' +
-      '<span class="ptime">' + fmtTime(p.at) + '</span></div>';
-    var body = '<div class="pb-text">' + esc(p.text) + '</div>';
-    var actions;
-    if (p.needAnswer) {
-      actions = '<div class="pb-actions"><span class="waiting">在下面直接输入回答，点「回答」发出去。</span></div>';
-    } else {
-      actions = '<div class="pb-actions">' +
-        '<input id="judgeNote" maxlength="80" placeholder="可补充一句（可不填）" autocomplete="off">' +
-        '<button class="btn safe" type="button" data-judge="correct">猜对了</button>' +
-        '<button class="btn warn" type="button" data-judge="wrong">还不对</button></div>';
-    }
-    bar.innerHTML = head + body + actions;
   }
 
   function myName(st) { return st.me ? st.me.name : '我'; }
@@ -697,7 +689,7 @@
         : '写一个词、一个名字或一句短语，最多 24 个字；提交后不能修改。';
     } else if (st.phase === 'playing') {
       if (p && p.needAnswer) { title = '请回答 ' + p.name + ' 的提问'; desc = '自由输入你的回答，不用只答「是 / 不是」。回答后轮到对方行动。'; }
-      else if (p && p.needJudge) { title = p.name + ' 猜了一个词'; desc = '请在下方点「猜对了 / 还不对」。判定后轮到对方提问或猜词。'; }
+      else if (p && p.needJudge) { title = p.name + ' 猜了一个词'; desc = '请在上方判定「猜对了 / 还不对」。判定后轮到对方提问或猜词。'; }
       else if (p) { title = '等 ' + oppName(st) + ' 回答或判定'; desc = '对方处理完这一条，就轮到你了。'; }
       else if (st.myTurn) { title = '轮到你'; desc = '一次只能做一件事：提问，或者猜词。做完就轮到对方。'; }
       else { title = '等 ' + oppName(st) + ' 行动'; desc = '对方会提问或猜词；你也可以先在聊天里说话。'; }
@@ -793,9 +785,12 @@
     var body = '<div class="ptext">' + esc(p.text) + '</div>';
     var foot;
     if (p.needAnswer) {
-      foot = '<div class="waiting">不用往上翻，直接在页面底部输入框回答即可。</div>';
+      foot = '<div class="ansbox"><input id="ansIn" maxlength="300" placeholder="写下你的回答，可以解释，不用只答是或不是" autocomplete="off">' +
+        '<button type="button" data-answer="1">回答</button></div>';
     } else if (p.needJudge) {
-      foot = '<div class="waiting">在页面底部点「猜对了 / 还不对」即可判定。</div>';
+      foot = '<div class="judgebox"><input id="judgeNote" maxlength="80" placeholder="可补充一句（可不填）" autocomplete="off">' +
+        '<button class="btn safe" type="button" data-judge="correct">猜对了</button>' +
+        '<button class="btn warn" type="button" data-judge="wrong">还不对</button></div>';
     } else if (isQ) {
       foot = '<div class="waiting">等 ' + esc(p.name === myName(st) ? oppName(st) : p.name) + ' 回答…</div>';
     } else {
@@ -857,14 +852,31 @@
       ? '<button class="btn" type="button" disabled>已准备，等对方</button>'
       : '<button class="btn primary" type="button" data-ready="1">再来一局</button>';
     var reason = st.overReason === '加赛猜中' ? '加赛中失败者也猜中了对方的词，本局结束。'
-      : (st.overReason === '手动结束' ? '有一方选择结束本局；没被猜中的词会继续保密。' : '本局已结束，被猜中的词已公开。');
+      : (st.overReason === '手动结束' ? '有一方选择结束本局。' : '本局已结束，双方的词都已公开。');
     return '<section class="panel result"><div class="kicker">本局结束</div>' +
       '<h2>' + (st.winnerName ? esc(st.winnerName) + ' 获胜' : '本局结束') + '</h2>' +
       '<p class="rdesc">' + esc(reason) + '</p>' +
       '<div class="words"><div><span>我的词</span><b class="mine">' + esc(mine || '？？？') + '</b></div>' +
-      '<div><span>对方的词</span><b>' + esc(opp || '？？？（未公开）') + '</b></div></div>' +
+      '<div><span>对方的词</span><b>' + esc(opp || '？？？') + '</b></div></div>' +
       '<div class="brow">' + btn + '</div>' +
       '<p class="tip">双方都点「再来一局」才会开始新的一局；只点一次会一直等对方。</p></section>';
+  }
+
+  function renderChat(st) {
+    var msgs = st.chat || [];
+    var html = '<section class="panel chat"><div class="ph">聊天 <span>' + msgs.length + ' 条</span></div>' +
+      '<div class="chatlog" id="chatLog">';
+    if (!msgs.length) {
+      html += '<div class="empty">还没有消息，先打个招呼。</div>';
+    } else {
+      html += msgs.map(function (m) {
+        return '<div class="msg ' + (m.mine ? 'me' : 'them') + '">' +
+          (m.mine ? '' : '<span class="who">' + esc(m.name) + '</span>') +
+          esc(m.text) + '<span class="mt">' + fmtTime(m.at) + '</span></div>';
+      }).join('');
+    }
+    html += '</div></section>';
+    return html;
   }
 
   function renderLog(st) {
@@ -906,11 +918,10 @@
     });
 
     var input = $('input');
-    input.placeholder = eff === 'answer' ? '写下你的回答，可以解释，不用只答是或不是' : (PH[eff] || PH.chat);
+    input.placeholder = eff === 'answer' ? '请在上方的提问卡片里回答' : (PH[eff] || PH.chat);
     input.maxLength = MAXLEN[eff] || 300;
-    input.disabled = busy;
-    $('sendBtn').disabled = busy;
-    $('sendBtn').textContent = eff === 'answer' ? '回答' : '发送';
+    input.disabled = busy || eff === 'answer';
+    $('sendBtn').disabled = busy || eff === 'answer';
 
     var hint = '';
     if (st.phase === 'lobby') {
@@ -918,9 +929,9 @@
     } else if (st.phase === 'words') {
       hint = st.myWord ? '已提交，等对方写好。' : '在上方写下一个词并提交；提交后不能修改。';
     } else if (st.pending && st.pending.needAnswer) {
-      hint = '现在请直接在下方输入回答；点「回答」发出去就轮到对方。';
+      hint = '现在请先回答对方的提问；回答后轮到对方行动。';
     } else if (st.pending && st.pending.needJudge) {
-      hint = '对方猜了一个词，请在下方点「猜对了 / 还不对」；也可以先在这里聊天。';
+      hint = '对方猜了一个词，请在上方点「猜对了 / 还不对」；也可以先在这里聊天。';
     } else if (st.phase === 'playing' && st.myTurn) {
       hint = '一次只能做一件事：提问或猜词，发出去就轮到对方。';
     } else if (st.phase === 'continue') {
@@ -983,13 +994,18 @@
   }
 
   /* ---------------- 房间内操作 ---------------- */
-  /* 判定按钮在底部输入区，所以监听放到 document 上 */
-  document.addEventListener('click', function (e) {
-    var el = e.target.closest ? e.target.closest('[data-ready],[data-judge],[data-decide]') : null;
+  $('stage').addEventListener('click', function (e) {
+    var el = e.target.closest ? e.target.closest('[data-ready],[data-judge],[data-decide],[data-answer]') : null;
     if (!el) return;
 
     if (el.hasAttribute('data-ready')) {
       return doAct('/api/guess/ready', {});
+    }
+    if (el.hasAttribute('data-answer')) {
+      var ans = $('ansIn');
+      var t = ans ? ans.value.trim() : '';
+      if (!t) return toast('先写下你的回答');
+      return doAct('/api/guess/answer', { text: t });
     }
     if (el.hasAttribute('data-judge')) {
       var noteEl = $('judgeNote');
@@ -998,7 +1014,7 @@
     }
     var act = el.getAttribute('data-decide');
     if (act === 'end') {
-      return confirmBox('结束本局', '确定结束本局吗？没被猜中的词不会公开。', function () {
+      return confirmBox('结束本局', '确定结束本局吗？结束后双方的词都会公开。', function () {
         doAct('/api/guess/decide', { action: 'end' });
       });
     }
@@ -1055,6 +1071,46 @@
       .catch(function () { location.href = '/'; });
   };
 
+})();
+</script>
+<script>
+/* 背景主题：与首页共用同一个 localStorage 键，换页保持一致 */
+(function(){
+  var KEY='hn_bg';
+  var saved=null;
+  try{ saved=localStorage.getItem(KEY); }catch(e){}
+  if(!saved || ['white','sky','sea'].indexOf(saved)<0) saved='white';
+  document.documentElement.setAttribute('data-bg',saved);
+  window.__setBg=function(v){
+    if(['white','sky','sea'].indexOf(v)<0) return;
+    document.documentElement.setAttribute('data-bg',v);
+    try{ localStorage.setItem(KEY,v); }catch(e){}
+  };
+  window.__getBg=function(){ return document.documentElement.getAttribute('data-bg')||'white'; };
+})();
+</script>
+<script>
+/* 背景切换器：点击切主题并持久化，全站共用 hn_bg */
+(function(){
+  var box=document.getElementById('bgPick');
+  if(!box) return;
+  function sync(){
+    var cur=document.documentElement.getAttribute('data-bg')||'white';
+    box.querySelectorAll('button').forEach(function(b){
+      b.setAttribute('aria-pressed', b.dataset.bg===cur ? 'true':'false');
+    });
+  }
+  box.addEventListener('click', function(e){
+    var b=e.target.closest('button[data-bg]');
+    if(!b) return;
+    if(window.__setBg) window.__setBg(b.dataset.bg);
+    else {
+      document.documentElement.setAttribute('data-bg', b.dataset.bg);
+      try{ localStorage.setItem('hn_bg', b.dataset.bg); }catch(err){}
+    }
+    sync();
+  });
+  sync();
 })();
 </script>
 </body>

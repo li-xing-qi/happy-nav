@@ -14,7 +14,7 @@
     --ink:#141414; --ink-2:#5c5c5c; --ink-3:#9a9a9a;
     --line:#e8e6e2; --line-2:#d8d5cf; --grid:#dcd9d2;
     --paper:#ffffff; --paper-2:#f7f6f3; --paper-3:#efeeea;
-    --accent:#1f7a6a; --accent-soft:#e8f6f2; --grad:linear-gradient(135deg,#f1fbf8 0%,#ffffff 72%);
+    --accent:#2f6f6a; --accent-soft:#eaf5f3; --grad:linear-gradient(135deg,#f1fbf8 0%,#ffffff 72%);
     --seal:var(--accent); --black:#1c1c1c; --white:#ffffff;
     --r:14px;
   }
@@ -41,7 +41,7 @@
     font-size:15px;color:var(--ink);outline:none;transition:border-color .15s;}
   .jinput:focus{border-color:var(--ink);}
   #roomIn{letter-spacing:.24em;font-weight:700;text-transform:uppercase;}
-  .jbtn{margin-top:22px;width:100%;padding:14px;border:none;border-radius:11px;background:var(--ink);
+  .jbtn{margin-top:22px;width:100%;padding:14px;border:none;border-radius:11px;background:#2f6f6a;
     color:#fff;font-size:15px;font-weight:600;letter-spacing:.06em;transition:opacity .15s,transform .1s;}
   .jbtn:hover{opacity:.9;}
   .jbtn:active{transform:scale(.99);}
@@ -122,7 +122,7 @@
   .btn{flex:1 1 auto;padding:12px;border:1px solid var(--line-2);border-radius:11px;background:#fff;color:var(--ink);
     font-size:14px;font-weight:600;letter-spacing:.04em;transition:background .14s,opacity .14s;}
   .btn:hover{background:var(--paper-2);}
-  .btn.primary{background:var(--ink);color:#fff;border-color:var(--ink);}
+  .btn.primary{background:#2f6f6a;color:#fff;border-color:#2f6f6a;}
   .btn.primary:hover{opacity:.9;}
   .btn:disabled{opacity:.4;cursor:default;}
   .hint{font-size:11.5px;line-height:1.7;color:var(--ink-3);}
@@ -279,7 +279,7 @@ html[data-go-scene="stone"]{--paper:#f3f4f2;--line:#e1e4e1;--line-2:#cbd0cd;--gr
 html[data-go-scene="sky"]{--paper:#f2f8fc;--line:#dfebf3;--line-2:#c7dce9;--grid:#c2d6e4;}
 html[data-go-scene="paper"] #room,html[data-go-scene="paper"] #join{
   background-image:repeating-linear-gradient(0deg,rgba(150,120,70,.028) 0 1px,transparent 1px 5px),
-    radial-gradient(700px 400px at 50% -10%,rgba(230,205,160,.28),transparent 70%);}
+    radial-gradient(700px 400px at 50% 8%,rgba(230,205,160,.28),transparent 70%);}
 html[data-go-scene="bamboo"] #room,html[data-go-scene="bamboo"] #join{
   background-image:
     repeating-linear-gradient(93deg,transparent 0 108px,rgba(64,120,72,.055) 108px 120px,transparent 120px 286px),
@@ -287,7 +287,7 @@ html[data-go-scene="bamboo"] #room,html[data-go-scene="bamboo"] #join{
     radial-gradient(ellipse 90px 18px at 21% 43%,rgba(70,132,80,.13),transparent 72%),
     radial-gradient(ellipse 120px 22px at 86% 24%,rgba(70,132,80,.15),transparent 72%),
     radial-gradient(ellipse 100px 18px at 78% 66%,rgba(70,132,80,.10),transparent 72%),
-    radial-gradient(800px 460px at 12% -12%,rgba(138,190,140,.26),transparent 68%);}
+    radial-gradient(800px 460px at 12% 8%,rgba(138,190,140,.26),transparent 68%);}
 html[data-go-scene="stone"] #room,html[data-go-scene="stone"] #join{
   background-image:
     repeating-linear-gradient(45deg,rgba(90,100,98,.026) 0 2px,transparent 2px 14px),
@@ -295,7 +295,7 @@ html[data-go-scene="stone"] #room,html[data-go-scene="stone"] #join{
     radial-gradient(circle 140px at 82% 72%,rgba(120,132,128,.08),transparent 72%);}
 html[data-go-scene="sky"] #room,html[data-go-scene="sky"] #join{
   background-image:
-    radial-gradient(900px 420px at 50% -14%,rgba(150,205,240,.28),transparent 70%),
+    radial-gradient(900px 420px at 50% 8%,rgba(150,205,240,.28),transparent 70%),
     radial-gradient(600px 400px at 100% 100%,rgba(180,220,245,.20),transparent 70%);}
 
 /* ---------- 棋盘材质 ---------- */
@@ -409,63 +409,180 @@ html[data-go-line="deep"] .grid .cell{border-right-width:1.5px;border-bottom-wid
 }
 </style>
 <style id="gb-style">
-/* ============ 程序化氛围背景（2026-11-28，纯 CSS 渲染，不引用任何图片） ============ */
-#gb{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden;}
-#gb .bgl{position:absolute;inset:-9%;background-repeat:no-repeat;background-position:center;
-  animation:gbDrift 76s ease-in-out infinite alternate;will-change:transform;transform-origin:50% 45%;}
-#gb .bgn{position:absolute;inset:0;pointer-events:none;opacity:.05;mix-blend-mode:overlay;
-  background-repeat:repeat;background-size:140px 140px;
-  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E");}
-@keyframes gbDrift{
-  from{transform:scale(1.02) translate3d(0,0,0);}
-  to{transform:scale(1.085) translate3d(-1.6%,-1.1%,0);}
-}
-@media (prefers-reduced-motion: reduce){ #gb .bgl{animation:none;transform:scale(1.04);} }
+/* ============ 程序化氛围背景 v2（2026-12-05 · 纯 CSS + 内联 SVG 渲染，零图片零视频） ============
+   目标：手机端要有「坐在棋桌前」的纵深感，而不是一片平涂白。
+   层次（自下而上）：
+     底色渐变 + 顶部光池  →  三层远山（内联 SVG 平滑曲线，随屏宽拉伸不变形）
+     →  场景母题（竹竿竹叶 / 云 / 卵石 / 朱红日）  →  细纹理  →  暗角  →  少量浮尘
+   性能：整层只有十来个节点，动画只用 transform / opacity，
+   不用 filter、mix-blend-mode、will-change，比循环视频省内存。
+   主题键与切换逻辑不变：仍是 html[data-go-scene]（white/paper/bamboo/stone/sky）。 */
+#gb{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden;background:var(--paper);}
+#gb>*{position:absolute;inset:0;}
+#gb .bgl{inset:-2%;}
+#gb .bgr{inset:0;}
+#gb .bgr svg{position:absolute;left:-7%;bottom:0;width:114%;display:block;overflow:visible;}
+#gb .bgr .r1{height:50%;}
+#gb .bgr .r2{height:38%;}
+#gb .bgr .r3{height:25%;}
+#gb .bgr path{stroke-width:2;vector-effect:non-scaling-stroke;}
+#gb .bgn{opacity:.07;}
+#gb .bgs{background:radial-gradient(130% 100% at 50% 42%,rgba(16,20,24,0) 52%,rgba(16,20,24,.14) 100%);}
+#gb .bgm>*{position:absolute;display:none;}
+#gb .bgp i{position:absolute;width:5px;height:5px;border-radius:50%;opacity:.32;}
 
-/* 五子棋：纸 / 竹 / 石 / 天 四套（配色沿用 --paper，只把平涂换成有层次的渲染） */
-html[data-go-scene] #gb{background-color:var(--paper);}
+/* ---- 浮尘：位置各自错开，只做 transform / opacity ---- */
+#gb .bgp i:nth-child(1){left:12%;top:22%;animation:gbFloat 26s linear infinite;}
+#gb .bgp i:nth-child(2){left:31%;top:64%;animation:gbFloat 34s linear infinite -9s;}
+#gb .bgp i:nth-child(3){left:48%;top:16%;animation:gbFloat 30s linear infinite -17s;}
+#gb .bgp i:nth-child(4){left:66%;top:52%;animation:gbFloat 38s linear infinite -4s;}
+#gb .bgp i:nth-child(5){left:82%;top:28%;animation:gbFloat 29s linear infinite -21s;}
+#gb .bgp i:nth-child(6){left:91%;top:72%;animation:gbFloat 36s linear infinite -13s;}
+@keyframes gbFloat{
+  0%{transform:translate3d(0,0,0);opacity:0;}
+  12%{opacity:.34;}
+  50%{transform:translate3d(-14px,-42px,0);}
+  88%{opacity:.30;}
+  100%{transform:translate3d(8px,-96px,0);opacity:0;}
+}
+/* ---- 远山：三层错速横移，做出很慢的视差 ---- */
+#gb .bgr .r1{animation:gbR1 96s ease-in-out infinite alternate;}
+#gb .bgr .r2{animation:gbR2 78s ease-in-out infinite alternate;}
+#gb .bgr .r3{animation:gbR3 60s ease-in-out infinite alternate;}
+@keyframes gbR1{from{transform:translate3d(-1.6%,0,0);}to{transform:translate3d(1.6%,0,0);}}
+@keyframes gbR2{from{transform:translate3d(2.2%,0,0);}to{transform:translate3d(-2.2%,0,0);}}
+@keyframes gbR3{from{transform:translate3d(-3%,0,0);}to{transform:translate3d(3%,0,0);}}
+@media (prefers-reduced-motion: reduce){
+  #gb .bgr svg,#gb .bgp i{animation:none !important;}
+}
+
+/* ============ 白 · 留白 ============ */
+html[data-go-scene="white"] #gb .bgl{background:
+  radial-gradient(120% 62% at 50% 0%,rgba(255,255,255,1),rgba(255,255,255,0) 72%),
+  radial-gradient(80% 50% at 88% 96%,rgba(226,232,236,.55),rgba(255,255,255,0) 70%),
+  linear-gradient(180deg,#ffffff 0%,#f7f9fa 52%,#edf1f3 100%);}
+html[data-go-scene="white"] #gb .r1 path{fill:rgba(198,210,220,.30);stroke:rgba(255,255,255,.55);}
+html[data-go-scene="white"] #gb .r2 path{fill:rgba(172,188,201,.30);stroke:rgba(255,255,255,.45);}
+html[data-go-scene="white"] #gb .r3 path{fill:rgba(142,162,178,.30);stroke:rgba(255,255,255,.40);}
+html[data-go-scene="white"] #gb .bgp i{background:#b9c6cf;}
+
+/* ============ 纸 · 宣纸远山 ============ */
+html[data-go-scene="paper"] #gb .bgl{background:
+  radial-gradient(115% 60% at 42% 0%,rgba(255,251,240,.98),rgba(255,251,240,0) 72%),
+  radial-gradient(85% 55% at 92% 94%,rgba(214,186,140,.42),rgba(255,255,255,0) 70%),
+  linear-gradient(180deg,#fdf8ee 0%,#f8f0e1 52%,#f0e3cc 100%);}
+html[data-go-scene="paper"] #gb .r1 path{fill:rgba(150,124,90,.20);stroke:rgba(255,250,238,.60);}
+html[data-go-scene="paper"] #gb .r2 path{fill:rgba(126,100,70,.24);stroke:rgba(255,248,232,.50);}
+html[data-go-scene="paper"] #gb .r3 path{fill:rgba(98,76,52,.28);stroke:rgba(255,246,228,.42);}
+html[data-go-scene="paper"] #gb .bgn{opacity:.55;background-image:
+  repeating-linear-gradient(0deg,rgba(150,120,70,.07) 0 1px,rgba(255,255,255,0) 1px 6px);}
+html[data-go-scene="paper"] #gb .bgp i{background:#c9a878;}
+/* 朱红日：右上角一枚淡印（靠边半出屏，避开进门页正文） */
+html[data-go-scene="paper"] #gb .m-sun{display:block;right:-9%;top:3%;width:clamp(70px,18vmin,140px);height:clamp(70px,18vmin,140px);
+  border-radius:50%;background:radial-gradient(circle,rgba(190,72,56,.20),rgba(190,72,56,.10) 62%,rgba(190,72,56,0) 72%);}
+
+/* ============ 竹 · 竹林 ============ */
+html[data-go-scene="bamboo"] #gb .bgl{background:
+  radial-gradient(110% 58% at 22% 0%,rgba(176,222,166,.52),rgba(255,255,255,0) 70%),
+  radial-gradient(80% 52% at 92% 92%,rgba(120,170,122,.30),rgba(255,255,255,0) 70%),
+  linear-gradient(180deg,#f4faf2 0%,#e9f3e5 52%,#dbead6 100%);}
+html[data-go-scene="bamboo"] #gb .r1 path{fill:rgba(92,146,96,.22);stroke:rgba(240,250,238,.55);}
+html[data-go-scene="bamboo"] #gb .r2 path{fill:rgba(70,124,78,.26);stroke:rgba(236,248,234,.45);}
+html[data-go-scene="bamboo"] #gb .r3 path{fill:rgba(50,98,60,.30);stroke:rgba(232,246,230,.38);}
+html[data-go-scene="bamboo"] #gb .bgn{opacity:.5;background-image:
+  repeating-linear-gradient(93deg,rgba(64,120,72,0) 0 108px,rgba(64,120,72,.11) 108px 118px,rgba(64,120,72,0) 118px 286px);}
+html[data-go-scene="bamboo"] #gb .bgp i{background:#8fbf86;}
+/* 竹竿：两侧各两竿，带竹节 */
+html[data-go-scene="bamboo"] #gb .m-s1,
+html[data-go-scene="bamboo"] #gb .m-s2,
+html[data-go-scene="bamboo"] #gb .m-s3,
+html[data-go-scene="bamboo"] #gb .m-s4{display:block;top:-8%;bottom:14%;width:clamp(12px,2.8vw,26px);border-radius:40px;
+  background:
+    repeating-linear-gradient(180deg,rgba(255,255,255,0) 0 84px,rgba(38,78,48,.26) 84px 88px,rgba(255,255,255,0) 88px 172px),
+    linear-gradient(90deg,rgba(58,110,68,0),rgba(58,110,68,.26) 38%,rgba(58,110,68,.08) 72%,rgba(58,110,68,0));}
+html[data-go-scene="bamboo"] #gb .m-s1{left:4%;}
+html[data-go-scene="bamboo"] #gb .m-s2{left:11%;top:-8%;bottom:30%;opacity:.7;}
+html[data-go-scene="bamboo"] #gb .m-s3{right:5%;}
+html[data-go-scene="bamboo"] #gb .m-s4{right:13%;top:-8%;bottom:24%;opacity:.65;}
+/* 竹叶：左上、右上各一簇 */
+html[data-go-scene="bamboo"] #gb .m-l1,
+html[data-go-scene="bamboo"] #gb .m-l2,
+html[data-go-scene="bamboo"] #gb .m-l3,
+html[data-go-scene="bamboo"] #gb .m-l4,
+html[data-go-scene="bamboo"] #gb .m-l5,
+html[data-go-scene="bamboo"] #gb .m-l6{display:block;width:clamp(46px,10vw,96px);height:clamp(11px,2.4vw,22px);
+  border-radius:100% 0 100% 0;background:rgba(52,110,66,.30);}
+html[data-go-scene="bamboo"] #gb .m-l1{left:6%;top:10%;transform:rotate(18deg);}
+html[data-go-scene="bamboo"] #gb .m-l2{left:15%;top:15%;transform:rotate(-8deg);opacity:.8;}
+html[data-go-scene="bamboo"] #gb .m-l3{left:9%;top:21%;transform:rotate(34deg);opacity:.7;}
+html[data-go-scene="bamboo"] #gb .m-l4{right:8%;top:9%;transform:rotate(196deg);}
+html[data-go-scene="bamboo"] #gb .m-l5{right:17%;top:16%;transform:rotate(168deg);opacity:.8;}
+html[data-go-scene="bamboo"] #gb .m-l6{right:11%;top:23%;transform:rotate(214deg);opacity:.7;}
+
+/* ============ 石 · 石阶 ============ */
+html[data-go-scene="stone"] #gb .bgl{background:
+  radial-gradient(110% 58% at 50% 0%,rgba(255,255,255,.96),rgba(255,255,255,0) 70%),
+  radial-gradient(80% 52% at 10% 96%,rgba(150,160,158,.34),rgba(255,255,255,0) 70%),
+  linear-gradient(180deg,#f5f6f5 0%,#e9eceb 52%,#dde2e0 100%);}
+html[data-go-scene="stone"] #gb .r1 path{fill:rgba(120,130,128,.22);stroke:rgba(250,252,251,.55);}
+html[data-go-scene="stone"] #gb .r2 path{fill:rgba(96,106,104,.26);stroke:rgba(246,248,247,.45);}
+html[data-go-scene="stone"] #gb .r3 path{fill:rgba(72,82,80,.30);stroke:rgba(242,245,244,.38);}
+html[data-go-scene="stone"] #gb .bgn{opacity:.5;background-image:
+  repeating-linear-gradient(46deg,rgba(90,100,98,.06) 0 2px,rgba(255,255,255,0) 2px 18px);}
+html[data-go-scene="stone"] #gb .bgp i{background:#a8b0ae;}
+/* 卵石：底部两侧 */
+html[data-go-scene="stone"] #gb .m-p1,
+html[data-go-scene="stone"] #gb .m-p2,
+html[data-go-scene="stone"] #gb .m-p3{display:block;border-radius:50%;
+  background:radial-gradient(circle at 34% 30%,rgba(255,255,255,.62),rgba(150,160,158,.20) 62%,rgba(120,130,128,.12) 100%);}
+html[data-go-scene="stone"] #gb .m-p1{left:-6%;bottom:5%;width:clamp(120px,30vw,260px);height:clamp(70px,17vw,150px);}
+html[data-go-scene="stone"] #gb .m-p2{right:-8%;bottom:8%;width:clamp(150px,36vw,320px);height:clamp(84px,20vw,180px);}
+html[data-go-scene="stone"] #gb .m-p3{right:16%;bottom:2%;width:clamp(70px,16vw,140px);height:clamp(40px,9vw,80px);opacity:.8;}
+
+/* ============ 天 · 云与远山 ============ */
+html[data-go-scene="sky"] #gb .bgl{background:
+  radial-gradient(115% 58% at 50% 0%,rgba(255,255,255,.88),rgba(255,255,255,0) 72%),
+  radial-gradient(85% 52% at 90% 96%,rgba(160,206,240,.40),rgba(255,255,255,0) 70%),
+  linear-gradient(180deg,#d9eaf8 0%,#e8f3fb 44%,#f4f9fd 100%);}
+html[data-go-scene="sky"] #gb .r1 path{fill:rgba(120,166,204,.26);stroke:rgba(255,255,255,.60);}
+html[data-go-scene="sky"] #gb .r2 path{fill:rgba(92,140,182,.28);stroke:rgba(255,255,255,.48);}
+html[data-go-scene="sky"] #gb .r3 path{fill:rgba(66,112,156,.30);stroke:rgba(255,255,255,.40);}
+html[data-go-scene="sky"] #gb .bgp i{background:#ffffff;}
+/* 云：三团柔光，底部带一点冷色阴影才有体积 */
+html[data-go-scene="sky"] #gb .m-c1,
+html[data-go-scene="sky"] #gb .m-c2,
+html[data-go-scene="sky"] #gb .m-c3{display:block;border-radius:50%;
+  background:
+    radial-gradient(closest-side,rgba(255,255,255,1),rgba(255,255,255,0)),
+    radial-gradient(closest-side at 50% 62%,rgba(112,160,200,.20),rgba(112,160,200,0));}
+html[data-go-scene="sky"] #gb .m-c1{left:-16%;top:4%;width:clamp(240px,62vw,540px);height:clamp(84px,19vw,160px);}
+html[data-go-scene="sky"] #gb .m-c2{right:-18%;top:14%;width:clamp(260px,66vw,580px);height:clamp(90px,20vw,170px);}
+html[data-go-scene="sky"] #gb .m-c3{left:18%;top:26%;width:clamp(190px,48vw,420px);height:clamp(62px,14vw,120px);opacity:.85;}
+
+/* 进门页 / 对局页保持透明，让背景透出来（沿用 v1 的做法） */
 html[data-go-scene] #join,html[data-go-scene] #room{background:none !important;}
-html[data-go-scene="white"] #gb .bgl{background-image:
-  radial-gradient(1000px 640px at 50% -20%,rgba(255,255,255,1),rgba(255,255,255,0) 60%),
-  radial-gradient(720px 520px at 88% 116%,rgba(236,236,232,.42),rgba(255,255,255,0) 66%),
-  radial-gradient(620px 440px at 6% 96%,rgba(243,243,239,.55),rgba(255,255,255,0) 68%),
-  repeating-linear-gradient(0deg,rgba(140,140,130,.010) 0 1px,rgba(255,255,255,0) 1px 6px),
-  linear-gradient(180deg,#ffffff,#fdfdfc 60%,#f7f7f5);}
-html[data-go-scene="paper"] #gb .bgl{background-image:
-  radial-gradient(1150px 700px at 16% -14%,rgba(255,249,236,.92),rgba(255,255,255,0) 60%),
-  radial-gradient(900px 620px at 86% 116%,rgba(224,202,166,.34),rgba(255,255,255,0) 64%),
-  radial-gradient(700px 480px at 62% 46%,rgba(255,252,242,.55),rgba(255,255,255,0) 70%),
-  repeating-linear-gradient(0deg,rgba(150,120,70,.011) 0 1px,rgba(255,255,255,0) 1px 7px),
-  linear-gradient(180deg,#fdfbf5,#faf5ea 58%,#f4ebdc);}
-html[data-go-scene="bamboo"] #gb .bgl{background-image:
-  repeating-linear-gradient(94deg,rgba(255,255,255,0) 0 86px,rgba(74,124,80,.055) 86px 94px,rgba(255,255,255,0) 94px 232px),
-  repeating-linear-gradient(87deg,rgba(255,255,255,0) 0 148px,rgba(74,124,80,.045) 148px 160px,rgba(255,255,255,0) 160px 318px),
-  radial-gradient(ellipse 54px 13px at 13% 18%,rgba(88,150,92,.20),rgba(255,255,255,0) 70%),
-  radial-gradient(ellipse 46px 11px at 20% 27%,rgba(88,150,92,.16),rgba(255,255,255,0) 70%),
-  radial-gradient(ellipse 60px 14px at 30% 14%,rgba(88,150,92,.15),rgba(255,255,255,0) 70%),
-  radial-gradient(ellipse 50px 12px at 80% 22%,rgba(88,150,92,.17),rgba(255,255,255,0) 70%),
-  radial-gradient(ellipse 58px 13px at 88% 34%,rgba(88,150,92,.14),rgba(255,255,255,0) 70%),
-  radial-gradient(ellipse 52px 12px at 68% 78%,rgba(88,150,92,.13),rgba(255,255,255,0) 70%),
-  radial-gradient(940px 600px at 14% -12%,rgba(164,216,152,.40),rgba(255,255,255,0) 66%),
-  linear-gradient(180deg,#f7fbf4,#f1f7ee 62%,#e9f1e5);}
-html[data-go-scene="stone"] #gb .bgl{background-image:
-  radial-gradient(circle 260px at 16% 22%,rgba(146,155,150,.15),rgba(255,255,255,0) 70%),
-  radial-gradient(circle 320px at 80% 76%,rgba(136,146,142,.12),rgba(255,255,255,0) 72%),
-  radial-gradient(circle 180px at 58% 34%,rgba(160,168,164,.10),rgba(255,255,255,0) 70%),
-  radial-gradient(780px 470px at 50% -20%,rgba(255,255,255,.92),rgba(255,255,255,0) 62%),
-  repeating-linear-gradient(46deg,rgba(90,100,98,.024) 0 2px,rgba(255,255,255,0) 2px 20px),
-  linear-gradient(180deg,#f8f9f7,#f2f4f1 60%,#eceeeb);}
-html[data-go-scene="sky"] #gb .bgl{background-image:
-  radial-gradient(ellipse 430px 190px at 22% 20%,rgba(255,255,255,.96),rgba(255,255,255,0) 70%),
-  radial-gradient(ellipse 520px 220px at 74% 36%,rgba(255,255,255,.9),rgba(255,255,255,0) 72%),
-  radial-gradient(ellipse 700px 260px at 44% 76%,rgba(212,234,250,.9),rgba(255,255,255,0) 74%),
-  radial-gradient(ellipse 380px 150px at 92% 84%,rgba(255,255,255,.8),rgba(255,255,255,0) 72%),
-  radial-gradient(940px 560px at 50% -22%,rgba(150,205,240,.44),rgba(255,255,255,0) 66%),
-  linear-gradient(180deg,#f5fafd,#f0f7fc 62%,#e8f3fa);}
 </style>
 </head>
 <body>
-<div id="gb" aria-hidden="true"><div class="bgl"></div><div class="bgn"></div></div>
+<div id="gb" aria-hidden="true">
+  <div class="bgl"></div>
+  <div class="bgr">
+    <svg class="r1" viewBox="0 0 1200 400" preserveAspectRatio="none" aria-hidden="true"><path d="M0,400 L0,214 C60,186 120,152 190,170 C260,188 300,122 380,110 C460,98 520,162 600,150 C680,138 720,82 800,92 C880,102 940,152 1010,142 C1080,132 1140,172 1200,162 L1200,400 Z"/></svg>
+    <svg class="r2" viewBox="0 0 1200 400" preserveAspectRatio="none" aria-hidden="true"><path d="M0,400 L0,262 C70,242 140,212 220,232 C300,252 360,192 440,202 C520,212 580,252 660,242 C740,232 800,182 880,192 C960,202 1020,242 1100,232 C1150,226 1180,242 1200,246 L1200,400 Z"/></svg>
+    <svg class="r3" viewBox="0 0 1200 400" preserveAspectRatio="none" aria-hidden="true"><path d="M0,400 L0,312 C80,296 160,272 250,286 C340,300 400,256 480,264 C560,272 620,302 700,296 C780,290 840,252 920,260 C1000,268 1080,302 1200,292 L1200,400 Z"/></svg>
+  </div>
+  <div class="bgm">
+    <div class="m-sun"></div>
+    <div class="m-s1"></div><div class="m-s2"></div><div class="m-s3"></div><div class="m-s4"></div>
+    <div class="m-l1"></div><div class="m-l2"></div><div class="m-l3"></div>
+    <div class="m-l4"></div><div class="m-l5"></div><div class="m-l6"></div>
+    <div class="m-p1"></div><div class="m-p2"></div><div class="m-p3"></div>
+    <div class="m-c1"></div><div class="m-c2"></div><div class="m-c3"></div>
+  </div>
+  <div class="bgn"></div>
+  <div class="bgs"></div>
+  <div class="bgp"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+</div>
 
 <!-- ================= 进门 ================= -->
 <div id="join">
@@ -478,7 +595,7 @@ html[data-go-scene="sky"] #gb .bgl{background-image:
            autocapitalize="characters" spellcheck="false">
     <button class="jbtn" id="enterBtn">进入房间</button>
     <div class="jrow">
-      <button class="jlink" id="randBtn">🎲 随机开一间</button>
+      <button class="jlink" id="randBtn">随机开一间</button>
       <a class="jlink" href="/">← 回大厅</a>
     </div>
     <div class="jmsg" id="joinMsg"></div>
