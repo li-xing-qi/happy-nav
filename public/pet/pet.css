@@ -1,0 +1,69 @@
+/* 与鱼桌宠样式。只用 transform / opacity 做动画，不触发布局；无常驻脚本循环。 */
+.yupet{
+  position:fixed;left:0;top:0;z-index:20;
+  width:104px;height:104px;
+  touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;
+  contain:layout style;
+}
+.yupet[hidden]{display:none}
+.yupet.is-drag{cursor:grabbing;will-change:transform}
+.yupet-body{
+  position:relative;width:100%;height:100%;
+  border-radius:26%;overflow:hidden;
+  box-shadow:0 6px 18px rgba(10,20,24,.20);
+  transform-origin:50% 100%;
+  animation:yupet-breathe 4.2s ease-in-out infinite;
+}
+.yupet.is-drag .yupet-body{animation:none}
+.yupet.is-paused .yupet-body{animation-play-state:paused}
+.yupet img{
+  position:absolute;left:0;top:0;width:100%;height:100%;
+  object-fit:cover;opacity:0;transition:opacity .16s linear;
+  pointer-events:none;-webkit-user-drag:none;
+}
+/* 三态只切 opacity：同一位置叠三张图，状态切换不重排、不重绘布局 */
+.yupet.ready[data-state="idle"] img[data-s="idle"],
+.yupet.ready[data-state="talk"] img[data-s="talk"],
+.yupet.ready[data-state="happy"] img[data-s="happy"]{opacity:1}
+.yupet[data-state="happy"] .yupet-body{animation:yupet-bounce .5s ease-out 1}
+.yupet[data-state="talk"] .yupet-body{animation:yupet-breathe 1.6s ease-in-out infinite}
+
+@keyframes yupet-breathe{
+  0%,100%{transform:scale(1)}
+  50%{transform:scale(1.03)}
+}
+@keyframes yupet-bounce{
+  0%{transform:translateY(0) scale(1)}
+  35%{transform:translateY(-7px) scale(1.05)}
+  70%{transform:translateY(0) scale(.98)}
+  100%{transform:translateY(0) scale(1)}
+}
+
+/* ---------- 设置面板里的桌宠页 ---------- */
+.yupet-set{font-size:13px;line-height:1.6;color:var(--ink,inherit)}
+.yupet-row{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line2,rgba(0,0,0,.08))}
+.yupet-row:last-of-type{border-bottom:none}
+.yupet-label{flex:1 1 auto;min-width:0}
+.yupet-label small{display:block;font-size:11.5px;color:var(--ink3,#8a979b);margin-top:2px}
+.yupet-switch{
+  flex:0 0 auto;min-width:52px;padding:7px 14px;border-radius:99px;
+  border:1px solid var(--line2,rgba(0,0,0,.14));background:transparent;color:inherit;
+  font:inherit;cursor:pointer;
+}
+.yupet-switch[aria-pressed="true"]{border-color:var(--accent,#3b8ea5);background:var(--accent-soft,rgba(59,142,165,.12));color:var(--accent,#3b8ea5);font-weight:600}
+.yupet-skins{display:flex;flex-wrap:wrap;gap:10px;padding:12px 0}
+.yupet-skin{
+  display:flex;flex-direction:column;align-items:center;gap:6px;
+  padding:8px 10px;border-radius:14px;
+  border:1px solid var(--line2,rgba(0,0,0,.14));background:transparent;color:inherit;
+  font:inherit;cursor:pointer;
+}
+.yupet-skin img{width:56px;height:56px;border-radius:16px;object-fit:cover;display:block}
+.yupet-skin[aria-pressed="true"]{border-color:var(--accent,#3b8ea5);background:var(--accent-soft,rgba(59,142,165,.12));font-weight:600}
+.yupet-portrait{display:block;width:min(220px,60vw);height:auto;border-radius:18px;margin:10px auto 4px}
+.yupet-note{font-size:11.5px;color:var(--ink3,#8a979b);margin:10px 0 0}
+
+@media (prefers-reduced-motion: reduce){
+  .yupet-body,.yupet[data-state="talk"] .yupet-body,.yupet[data-state="happy"] .yupet-body{animation:none}
+  .yupet img{transition:none}
+}

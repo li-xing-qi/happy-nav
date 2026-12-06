@@ -1456,6 +1456,25 @@ const server = http.createServer(safe(async (req, res) => {
     });
   }
 
+  /* ---------- 桌宠资源：图片长缓存，清单与脚本不缓存 ----------
+   * 全局默认 no-store，桌宠三张小图每次刷新都要重下没必要；
+   * 图片地址带 ?v=<清单版本号>，换图时改版本号即可让用户拿到新图。
+   * pet.js / pet.css / skins.json 是代码与清单，改了要立刻生效，所以不缓存。 */
+  if (p.startsWith('/pet/')) {
+    const pdir = path.join(PUBLIC, 'pet');
+    const full = path.normalize(path.join(PUBLIC, p.slice(1)));
+    if (full !== pdir && !full.startsWith(pdir + path.sep)) {
+      return send(res, 403, 'forbidden', 'text/plain; charset=utf-8');
+    }
+    const pext = path.extname(full).toLowerCase();
+    const pimg = pext === '.webp' || pext === '.png' || pext === '.jpg' || pext === '.svg';
+    return fs.readFile(full, (err, data) => {
+      if (err) return send(res, 404, 'not found', 'text/plain; charset=utf-8');
+      send(res, 200, data, MIME[pext] || 'application/octet-stream',
+        { 'Cache-Control': pimg ? 'public, max-age=604800' : 'no-store' });
+    });
+  }
+
   /* ---------- 背景图 / 背景视频（2026-11-28）
    * 之前落到最后的通用静态兜底：一律 octet-stream、不支持 Range。
    * iOS Safari（AVPlayer）必须有 206 才会播 mp4，所以这里单独给

@@ -423,6 +423,7 @@
     <button type="button" data-pane="music" role="tab" aria-selected="false">音乐</button>
     <button type="button" data-pane="ai" role="tab" aria-selected="false" id="tabAI" hidden>AI 设置</button>
     <button type="button" data-pane="shell" role="tab" aria-selected="false" id="tabShell">手机壳</button>
+    <button type="button" data-pane="pet" role="tab" aria-selected="false">桌宠</button>
   </div>
   <div class="pbody">
     <!-- ===== 通用 ===== -->
@@ -522,6 +523,9 @@
         </div>
       </div>
     </section>
+
+    <!-- ===== 桌宠（内容由 /pet/pet.js 渲染） ===== -->
+    <section class="set-pane hidden" id="panePet" role="tabpanel" aria-label="桌宠"></section>
   </div>
   <p class="phint">声音设置全站通用；浏览器需要先有一次点击才允许出声。系统开启「减少动态效果」时，漂浮颗粒与卡片动效会停用。</p>
   <button class="pdone" id="doneBtn">完成</button>
@@ -815,7 +819,7 @@
   var IS_SHELL = /HappyNavShell/.test(navigator.userAgent || '');
   var setNav = $('setNav'), setPanels = {
     general: $('paneGeneral'), sound: $('paneSound'), music: $('paneMusic'),
-    ai: $('paneAI'), shell: $('paneShell')
+    ai: $('paneAI'), shell: $('paneShell'), pet: $('panePet')
   };
   var setTabBtns = setNav ? setNav.querySelectorAll('button[data-pane]') : [];
   function showSetPane(name) {
@@ -829,6 +833,7 @@
     var body = panel.querySelector('.pbody');
     if (body) body.scrollTop = 0;
     if (name === 'ai') loadLlm();
+    if (name === 'pet' && window.YuPet) window.YuPet.mountPanel($('panePet'));
   }
 
   /* ---------- AI 设置：服务器版也能在手机上改 ----------
@@ -1123,5 +1128,6 @@
   fetch('/api/auth/me',{credentials:'same-origin'}).then(function(r){return r.json();}).then(render).catch(function(){render(null);});
 })();
 </script>
+<script src="/pet/pet.js" defer></script>
 </body>
 </html>

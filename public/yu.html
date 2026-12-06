@@ -458,6 +458,7 @@ header{flex:0 0 auto;display:flex;align-items:center;gap:10px;padding:11px 16px;
     <button data-pane="look" role="tab" aria-selected="false">外观</button>
     <button data-pane="voice" role="tab" aria-selected="false">语音</button>
     <button data-pane="music" role="tab" aria-selected="false">音乐</button>
+    <button data-pane="pet" role="tab" aria-selected="false">桌宠</button>
   </div>
 
   <!-- ===== tab 1 · 资料 ===== -->
@@ -577,6 +578,9 @@ header{flex:0 0 auto;display:flex;align-items:center;gap:10px;padding:11px 16px;
 
     <p class="ov-note">音乐是全站的：在这里改，首页播的也是同一首、同一个音量。</p>
   </section>
+
+  <!-- ===== tab 5 · 桌宠（内容由 /pet/pet.js 渲染） ===== -->
+  <section class="set-pane hidden" id="panePet" role="tabpanel" aria-label="桌宠"></section>
 
   <button class="ov-done" id="sDone">保存</button>
   <div class="smsg" id="sMsg"></div>
@@ -816,6 +820,7 @@ function paintMood(m){
   hint.textContent=m.why?('刚因为「'+m.why+'」'):'她的心情变了她自己会说';
   row.title=m.why||'';
   dot.style.background=moodColor(m.band);
+  if(window.YuPet)window.YuPet.mood(m.band);
 }
 function loadMood(){
   fetch('/api/yu/mood').then(function(r){return r.json();}).then(paintMood).catch(function(){});
@@ -841,6 +846,7 @@ function paintPeer(){
   var act=PEER&&PEER.act?PEER.act:'';
   $('peerDot').className='dot '+(PEER&&(PEER.online||act)?'on':'');
   $('peerTxt').textContent=PEER?(PEER.name+' · '+(act||(PEER.online?'在线':'暂时离开'))):'等待对方游进来…';
+  if(window.YuPet)window.YuPet.peerAct(act);
 }
 function paintStats(){
   $('stStk').textContent='收藏表情 '+STICKERS.length;
@@ -886,6 +892,7 @@ function ingest(m){
   var stick=atBottom;
   box.insertAdjacentHTML('beforeend',renderMsg(m));
   if(stick)scrollBottom(true);else $('jump').classList.remove('hidden');
+  if(m.type!=='sys'&&m.pid!==PID&&window.YuPet)window.YuPet.peerMsg();
 }
 function linkify(s){return esc(s).replace(/(https?:\/\/[^\s<]+)/g,'<a href="$1" target="_blank" rel="noopener">$1</a>');}
 
@@ -1171,7 +1178,7 @@ $('recSend').onclick=async function(){
  *   两处读写同一套 localStorage / 同一个 WNAV_AUDIO，谁改谁生效。
  * 「连接（改地址 / 刷新 / 清缓存）」仍然只在首页设置的「手机壳」里（壳能力是全站的）。
  */var SET_TAB='profile';
-var SET_BTN={profile:'保存',look:'完成',voice:'保存',music:'完成'};
+var SET_BTN={profile:'保存',look:'完成',voice:'保存',music:'完成',pet:'完成'};
 /* 语音 tab 的本地状态：GET 回来的 apiStyle + 两家的音色列表 + 各自当前选中的 voice */
 var TTS={apiStyle:'breeze',voices:{breeze:[],mimo:[]},picked:{breeze:'',openai:''}};
 
@@ -1200,10 +1207,12 @@ function showPane(tab){
   $('paneLook').classList.toggle('hidden',SET_TAB!=='look');
   $('paneVoice').classList.toggle('hidden',SET_TAB!=='voice');
   $('paneMusic').classList.toggle('hidden',SET_TAB!=='music');
+  $('panePet').classList.toggle('hidden',SET_TAB!=='pet');
   $('sDone').textContent=SET_BTN[SET_TAB];
   $('sMsg').textContent='';
   if(SET_TAB==='voice')loadTts();
   if(SET_TAB==='music')paintMusicPane();
+  if(SET_TAB==='pet'&&window.YuPet)window.YuPet.mountPanel($('panePet'));
 }
 /* 音乐 tab：全站音频的第二个入口（首页设置里也有一套，读写同一个 WNAV_AUDIO）
    paintMusicPane 负责回填；事件只在第一次调用时绑一次，之后每次 emit 只重画。 */
@@ -1323,6 +1332,7 @@ $('sDone').onclick=function(){
   if(SET_TAB==='voice')return saveTts();
   if(SET_TAB==='look'){closeSetup();toast('外观已切换');return;}
   if(SET_TAB==='music'){closeSetup();return;}
+  if(SET_TAB==='pet'){closeSetup();return;}
   if(SET_TAB==='profile')return saveProfile();
 };
 
@@ -1539,5 +1549,6 @@ loadAccountProfile().then(enterRoom);
    以前 })(); 摆在这段前面，一加载就 ReferenceError（按钮永远绑不上），现在挪到最后。 */
 })();
 </script>
+<script src="/pet/pet.js" defer></script>
 </body>
 </html>
