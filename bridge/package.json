@@ -7,7 +7,7 @@
   "scripts": {
     "start": "node yufish-bridge.js"
   },
-  "license": "PolyForm-Noncommercial-1.0.0",
+  "license": "AGPL-3.0-or-later",
   "dependencies": {
     "ws": "^8.18.0"
   },
