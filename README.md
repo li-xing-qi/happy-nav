@@ -1,5 +1,9 @@
 # 和鱼的快乐导航
 
+![和鱼的开心导航](docs/images/hero.jpg)
+
+> **Self-hosted site with an AI companion** — chat room, card game (roguelike deckbuilder), Gomoku, word-match and more. Pure Node.js, zero third-party dependencies, all data stays on your own machine.
+
 > 一个自带 AI 伙伴的网页导航站：聊天室、万象牌、五子棋、心有灵犀、与鱼。
 > 站点本体零第三方依赖、纯 Node 内置模块、装好 Node 就能跑；AI 陪玩另需 `npm install`（必需依赖只有 `ws`，画图能力再可选安装 `puppeteer-core`）。
 
@@ -7,6 +11,17 @@
 
 > **从零部署，或者直接把仓库丢给 AI 让它帮你装？** 看 **[DEPLOY.md](DEPLOY.md)**。
 > 它按「先问五个问题 → 选档位 → 逐档操作 → 验收 → 坑清单」写，含 2 核 2G 小机器的实测内存账、swap、启动顺序、以及这套东西**还没做好**的地方（免得白折腾）。
+
+---
+
+## 界面
+
+<p align="left">
+  <img src="docs/images/home.jpg" width="600" alt="首页导航">
+  <img src="docs/images/gomoku.jpg" width="186" alt="五子棋对局">
+</p>
+
+首页就是三块入口：聊天、与鱼、小游戏，点进去再分。五子棋是 15×15 联机对局，棋盘材质（原木／石台／青瓷／墨玉）、场景背景（竹林／宣纸／石庭／天空／纯白）、背景音乐都能在页面齿轮里换，选择记在本机。
 
 ---
 
