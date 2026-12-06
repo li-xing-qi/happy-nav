@@ -1,0 +1,44 @@
+name: 问题反馈 / Bug report
+description: 有东西跑不起来，或者行为和文档不一致
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        提之前先确认两件事：已经照着 [DEPLOY.md](../DEPLOY.md) 走过一遍；`node -v` 是 18 或更高。
+        Please confirm you followed DEPLOY.md and you are on Node 18+.
+  - type: textarea
+    id: what
+    attributes:
+      label: 发生了什么 / What happened
+      description: 预期是什么，实际是什么。
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤 / Steps to reproduce
+      placeholder: |
+        1. docker compose up -d
+        2. 打开 /gomoku.html
+        3. 点「联机房间」
+        4. 看到 ...
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: 环境 / Environment
+      description: 系统、Node 版本、Docker 还是裸跑、内存多大
+      placeholder: Ubuntu 22.04 / Node 20.10 / Docker Compose / 2C2G
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: 日志 / Logs
+      description: PM2 或 docker logs 里相关的几行，去掉密钥和密码。
+      render: shell
+    validations:
+      required: false

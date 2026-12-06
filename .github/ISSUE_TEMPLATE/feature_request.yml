@@ -1,0 +1,30 @@
+name: 功能建议 / Feature request
+description: 想要一个现在没有的东西，或者觉得哪里该改
+title: "[Feature] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        先说清楚想解决什么问题，比直接说「加个 XX」有用得多。
+        Describe the problem first, then the solution you have in mind.
+  - type: textarea
+    id: problem
+    attributes:
+      label: 现在哪里不舒服 / The problem
+      description: 什么场景下你觉得缺了点什么。
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: 你希望它变成什么样 / Proposed solution
+    validations:
+      required: true
+  - type: textarea
+    id: alt
+    attributes:
+      label: 试过别的办法吗 / Alternatives
+      description: 现在你是怎么绕过去的。
+    validations:
+      required: false

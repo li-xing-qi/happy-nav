@@ -1,5 +1,7 @@
 # 和鱼的快乐导航
 
+[![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE) [![Node](https://img.shields.io/badge/node-%3E%3D18-brightgreen)](https://nodejs.org) [![Docker](https://img.shields.io/badge/docker-ready-2496ED?logo=docker&logoColor=white)](docker-compose.yml)
+
 ![和鱼的开心导航](docs/images/hero.jpg)
 
 > **Self-hosted site with an AI companion** — chat room, card game (roguelike deckbuilder), Gomoku, word-match and more. Pure Node.js, zero third-party dependencies, all data stays on your own machine.
