@@ -658,17 +658,31 @@ $('stkFile').addEventListener('change', async e => {
 });
 
 /* ---------------- 表情包抽屉 ---------------- */
+let pubStickers = null;
+async function loadPubStickers() {
+  try {
+    const r = await fetch('/api/room/sticker-lib').then(x => x.json());
+    pubStickers = (r && r.stickers) || [];
+  } catch (e) { pubStickers = []; }
+  return pubStickers;
+}
 function drawTray() {
-  $('trayGrid').innerHTML = stickers.length
-    ? stickers.map(u => `<button class="stk" data-url="${esc(u)}"><img src="${esc(u)}" alt="表情" loading="lazy"></button>`).join('')
-    : '<div style="grid-column:1/-1;font-size:12px;color:var(--ink-3);padding:8px 2px">还没有表情包。上传一张图片或 GIF，它会留在这里，随时点一下发出去。</div>';
-  $('trayGrid').querySelectorAll('.stk').forEach(b => {
-    b.onclick = () => {
-      sendMedia('sticker', b.dataset.url);
-      $('tray').classList.add('hidden');
-      $('stkBtn').classList.remove('on');
-    };
-  });
+  const paint = () => {
+    const list = [...new Set([].concat(stickers, pubStickers || []))];
+    $('trayGrid').innerHTML = list.length
+      ? list.map(u => `<button class="stk" data-url="${esc(u)}"><img src="${esc(u)}" alt="表情" loading="lazy"></button>`).join('')
+      : '<div style="grid-column:1/-1;font-size:12px;color:var(--ink-3);padding:8px 2px">还没有表情包。上传一张图片或 GIF，它会留在这里，随时点一下发出去。</div>';
+    $('trayGrid').querySelectorAll('.stk').forEach(b => {
+      b.onclick = () => {
+        sendMedia('sticker', b.dataset.url);
+        $('tray').classList.add('hidden');
+        $('stkBtn').classList.remove('on');
+      };
+    });
+  };
+  if (pubStickers !== null) return paint();
+  paint();
+  loadPubStickers().then(paint);
 }
 $('stkBtn').addEventListener('click', () => {
   const open = $('tray').classList.contains('hidden');
