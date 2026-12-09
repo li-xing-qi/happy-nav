@@ -45,6 +45,7 @@ try {
   try { WebSocket = alt ? require(alt) : null; } catch { WebSocket = null; }
 }
 const gameLog = require('./lib/game-log.js');
+const petProactive = require('./lib/pet-proactive.js');
 const CONF = {
   // 与鱼
   yuBase: process.env.YU_BASE || 'http://127.0.0.1:3000',
@@ -1033,6 +1034,35 @@ async function checkGameReminder() {
   log(ok ? `→ DSH [游戏提醒] ${claimed.rounds.length} 局` : '游戏提醒：DSH 未连接，留到下次');
 }
 
+/* ---------- 桌宠的账 → 「定时提醒」 ----------
+ * 老板在页面上戳 / 拎 / 翻账本，每次互动都写进了 chatlog（channel=pet）。
+ * 这里和局终提醒同一个套路，只是门槛换成「攒够几笔 + 冷却 + 他撒手安静」：
+ * 合合适了一次就推一段提醒给 DSH，让她先看账再决定要不要主动开口。
+ * 她说不想说就回 [SKIP]，上面 handleAction 会吞掉。断线时不消耗提醒。 */
+async function checkPetReminder() {
+  if (!wsReady) return;
+  const idleMs = Number(process.env.PET_REMIND_IDLE_MS || 80000);
+  let claimed = null;
+  try { claimed = petProactive.claim({ idleMs, lastUserAt }); } catch { claimed = null; }
+  if (!claimed || !claimed.text) return;
+  const ev = {
+    time: Math.floor(Date.now() / 1000),
+    self_id: Number(CONF.botQQ),
+    post_type: 'message',
+    message_type: 'private',
+    sub_type: 'friend',
+    message_id: Date.now() + 1,
+    user_id: Number(CONF.ownerQQ),
+    target_id: Number(CONF.botQQ),
+    raw_message: claimed.text,
+    font: 0,
+    sender: { user_id: Number(CONF.ownerQQ), nickname: '桌宠提醒' },
+    message: [{ type: 'text', data: { text: claimed.text } }],
+  };
+  const ok = sendEvent(ev);
+  log(ok ? `→ DSH [桌宠提醒] ${claimed.count} 下` : '桌宠提醒：DSH 未连接，留到下次');
+}
+
 /* ---------- 主循环 ---------- */
 async function main() {
   log('启动');
@@ -1045,6 +1075,8 @@ async function main() {
   setInterval(() => { poll().catch(() => {}); }, CONF.pollMs);
   /* 游戏提醒：20 秒看一次，局终后最多等老板安静 2 分钟再开口 */
   setInterval(() => { checkGameReminder().catch(() => {}); }, 20000).unref?.();
+  /* 桌宠提醒：同一条时间线，各看各的账（互不占额度） */
+  setInterval(() => { checkPetReminder().catch(() => {}); }, 20000).unref?.();
 }
 
 process.on('SIGINT', () => { log('收到 SIGINT，退出'); stopped = true; try { ws?.close(); } catch {} process.exit(0); });
