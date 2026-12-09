@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 最小手写 APK 构建脚本：aapt2 → javac → clang++(多 ABI) → d8 → 打包 → zipalign → apksigner
-# 用法：bash build.sh        （产物：build/happy-nav-local-1.7.apk）
+# 用法：bash build.sh        （产物：build/happy-nav-local-1.8.apk）
 #
 # 注意：javac/d8/aapt2 等是原生 Windows 程序，不认 Git Bash 的 /c/... /d/... 路径，
 #       所以脚本先 cd 到工程根、统一用相对路径，SDK 绝对路径用 cygpath -w 转换。
@@ -16,7 +16,7 @@ CLASSES="$BUILD/classes"
 DEX="$BUILD/dex"
 LIBS_ROOT="$APP/jniLibs"
 
-SDKROOT="/opt/android-sdk"
+SDKROOT="/c/Users/Lenovo/android-build"
 JDK="$SDKROOT/jdk/jdk-17.0.21+9"
 BT="$SDKROOT/bt/android-14"
 PLATFORM="$SDKROOT/plat/android-34"
@@ -32,9 +32,10 @@ WIN_JAR="$(cygpath -w "$PLATFORM/android.jar")"
 APK_UNSIGNED="$BUILD/app-unsigned.apk"
 APK_ALIGNED="$BUILD/app-aligned.apk"
 APK_OUT="$BUILD/happy-nav-local-1.8.apk"
-KS="$BUILD/happynav.keystore"
-KS_PASS="change-me"
-KS_ALIAS="happynav"
+KS="$BUILD/spike.keystore"
+KS_PASS="${KS_PASS:-}"
+if [ -z "$KS_PASS" ] && [ -f .env ]; then . ./.env; fi
+KS_ALIAS="spike"
 # 1.4 起必须始终是这张证书，否则老用户只能卸载重装（本地数据会没）
 EXPECT_CERT_SHA256="7fd17b8b480012e54407b1d689ae57fef330e24787e2b6b5211b4129e5d561ff"
 
@@ -158,6 +159,7 @@ if [ ! -f "$KS" ]; then
   echo "!!! 请从备份恢复 keystore 后再构建。"
   exit 1
 fi
+[ -n "$KS_PASS" ] || { echo "!!! 缺少签名密码：在 clients/android-local/.env 写 KS_PASS=... 或 export KS_PASS"; exit 1; }
 echo "复用已有 $KS（不会重新生成）"
 
 # ---------- 8. 签名 & 验收 ----------
