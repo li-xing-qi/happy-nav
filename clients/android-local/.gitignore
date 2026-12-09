@@ -47,3 +47,9 @@ app/assets/nodejs-project/data/**
 !app/assets/nodejs-project/data/
 !app/assets/nodejs-project/data/**/
 !app/assets/nodejs-project/data/**/.gitkeep
+
+# ---------- 例外：桌宠与背景海报是本体资源，必须入库 ----------
+# 上面的 *.webp / *.jpg 是为防用户上传图进库；下面这两类是完全静态的展示资源，
+# 缺了会直接导致 APK 里的桌宠是白图、首页没海报。
+!app/assets/nodejs-project/public/pet/**/*.webp
+!app/assets/nodejs-project/public/bg/video/poster/*.jpg
