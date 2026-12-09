@@ -185,9 +185,10 @@
 .yupet.has-ledger .yupet-say{opacity:0!important}
 
 .lg-hd{display:flex;align-items:baseline;justify-content:space-between;gap:8px;
-  font-weight:600;font-size:12.5px;margin:0 0 6px;color:#1e3a42}
+  font-weight:600;font-size:12.5px;margin:0 0 3px;color:#1e3a42}
 .lg-hd small{font-weight:400;color:#7d8d93;font-size:11px}
-.lg-list{list-style:none;margin:0;padding:0 0 2px;max-height:140px;overflow:auto;-webkit-overflow-scrolling:touch;
+.lg-say{margin:0 0 6px;color:#3b8ea5;font-size:11.5px}
+.lg-list{list-style:none;margin:0;padding:0;max-height:150px;overflow:auto;-webkit-overflow-scrolling:touch;
   mask-image:linear-gradient(#000 calc(100% - 10px),transparent 100%);
   -webkit-mask-image:linear-gradient(#000 calc(100% - 10px),transparent 100%)}
 .lg-list li{display:flex;gap:6px;padding:3px 0;border-top:1px dashed rgba(0,0,0,.06)}

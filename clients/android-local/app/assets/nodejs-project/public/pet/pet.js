@@ -40,6 +40,15 @@
     '刚才差点睡着了……都怪你'
   ];
   var WALK_LINE = ['我溜达一圈', '去那边看看', '腿有点酸……', '本鲸巡场中'];
+  /* 没人理她的时候自己嘟囔，别一直闷着 */
+  var IDLE_LINES = [
+    '这页面好安静，就我一个在这儿',
+    '有点想吃白饭了',
+    '鱼片是不是又在忙',
+    '我不困，我就是眼睛小',
+    '今天的 Token 还没到账',
+    '待着待着就饿了'
+  ];
   var LONG_PRESS_LINE = '别捏我脸啦，会变胖的';
 
   var mq = function (q) { return window.matchMedia ? window.matchMedia(q) : null; };
@@ -47,7 +56,7 @@
 
   var manifest = null, skin = null, on = false, state = 'idle';
   var box = null, body = null, sayEl = null, ledgerEl = null, imgs = {}, pos = null, drag = null, panelEl = null;
-  var timer = 0, sleepTimer = 0, wakeTimer = 0, sayTimer = 0, pressTimer = 0, wanderTimer = 0;
+  var timer = 0, sleepTimer = 0, wakeTimer = 0, sayTimer = 0, pressTimer = 0, wanderTimer = 0, idleTalkTimer = 0;
   var walkPrefetch = 0, flushTimer = 0, happyPrefetch = 0;
   var resizeRaf = 0, walkRaf = 0, cssReady = false, listenersBound = false, panelBound = false;
   var lastTap = 0, lastHappy = '', queue = [], ledgerBusy = false;
@@ -70,17 +79,19 @@
     if (queue.length >= 8) flushLog();
   }
   function flushLog() {
-    if (!queue.length) return;
+    if (!queue.length) return Promise.resolve(true);
     var batch = queue;
     queue = [];
     try {
-      fetch('/api/pet/log', {
+      return fetch('/api/pet/log', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ events: batch }),
         keepalive: true
-      }).catch(function () {});
-    } catch (e) {}
+      }).then(function () { return true; }).catch(function () { return false; });
+    } catch (e) {
+      return Promise.resolve(false);
+    }
   }
   function startFlushTimer() {
     clearInterval(flushTimer);
@@ -327,6 +338,22 @@
     }, rand(WANDER_MIN, WANDER_MAX));
   }
 
+  /* 空闲时自己开口：26~52 秒一次，50% 概率有话说 */
+  function scheduleIdleTalk() {
+    clearTimeout(idleTalkTimer);
+    if (!on) return;
+    idleTalkTimer = setTimeout(function () {
+      if (on && box && !box.hidden && !document.hidden && state === 'idle' && !drag && !ledgerOpen()) {
+        if (Math.random() < .5) {
+          var l = pick(IDLE_LINES);
+          say(l, 3000);
+          note('assistant', l);
+        }
+      }
+      scheduleIdleTalk();
+    }, rand(26000, 52000));
+  }
+
   /* ---------- 台词气泡 ---------- */
   function say(text, ms) {
     if (!sayEl || !text) return;
@@ -372,8 +399,10 @@
     box.classList.add('has-ledger');
     setState('talk', 0);
     ledgerEl.innerHTML = '<div class="lg-hd">今天的账<small>读取中…</small></div>';
-    loadLedger(false);
+    /* 关键：刚被点过、刚被拖过的那几条还在内存里没发出去，
+     * 所以先把它们冲进流水账，再去读，否则账本永远是空的。 */
     note('user', '（双击翻了翻我的账本）');
+    flushLog().then(function () { loadLedger(false); });
   }
 
   function closeLedger() {
@@ -384,7 +413,7 @@
   }
 
   function loadLedger(showAll) {
-    var url = '/api/pet/log?limit=5' + (showAll ? '&all=1' : '');
+    var url = '/api/pet/log?limit=4' + (showAll ? '&all=1' : '');
     fetch(url, { cache: 'no-store' })
       .then(function (r) { return r.ok ? r.json() : Promise.reject(new Error(r.status)); })
       .then(function (d) { renderLedger(d, showAll); })
@@ -416,6 +445,7 @@
       : '<li class="lg-none">今天还什么都没发生呢。</li>';
     ledgerEl.innerHTML =
       '<div class="lg-hd">' + (showAll ? '全部账目' : '今天的账') + '<small>' + total + ' 笔</small></div>'
+      + '<p class="lg-say">' + (total > 0 ? '今天记了 ' + total + ' 笔，要我说说吗' : '今天还什么都没发生呢，多陪我待会儿') + '</p>'
       + '<ul class="lg-list">' + list + '</ul>'
       + '<div class="lg-ft">'
       + (total > 0 ? '<button type="button" class="primary" data-act="recap">让她说说</button>' : '')
@@ -550,6 +580,7 @@
         setState(state);
         scheduleSleep();
         scheduleWander();
+        scheduleIdleTalk();
         startFlushTimer();
         note('assistant', '（大肥鱼出现在页面上）');
       }).catch(function () {});
@@ -563,7 +594,7 @@
       if (box) box.hidden = true;
       clearTimeout(timer); clearTimeout(sleepTimer); clearTimeout(wakeTimer);
       clearTimeout(sayTimer); clearTimeout(wanderTimer); clearTimeout(walkPrefetch);
-      clearTimeout(happyPrefetch);
+      clearTimeout(happyPrefetch); clearTimeout(idleTalkTimer);
       stopWalk();
       flushLog();
       return;
@@ -640,6 +671,7 @@
     setSkin: setSkin,
     setState: setState,
     setHappy: setHappy,
+    poke: poke,
     say: say,
     walkTo: function (x, y) { walkTo(x, y); },
     ledger: openLedger,
