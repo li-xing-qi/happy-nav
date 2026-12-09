@@ -1,42 +1,125 @@
-/* 与鱼桌宠样式。只用 transform / opacity 做动画，不触发布局；无常驻脚本循环。 */
+/* 与鱼桌宠样式 v2。只用 transform / opacity 做动画，不触发布局；无常驻脚本循环。
+   人物是透明立绘，站在页面上；下面一块软影子。 */
+
 .yupet{
   position:fixed;left:0;top:0;z-index:20;
-  width:104px;height:104px;
-  touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;
+  width:128px;height:172px;
+  touch-action:none;cursor:grab;
+  user-select:none;-webkit-user-select:none;
   contain:layout style;
+  transform-origin:50% 96%;
+  will-change:transform;
 }
 .yupet[hidden]{display:none}
-.yupet.is-drag{cursor:grabbing;will-change:transform}
+.yupet.is-drag{cursor:grabbing}
+.yupet[data-dragging="1"] .yupet-body{animation:none;transform:rotate(6deg) scale(1.04)}
+
+/* 脚下的软影子：跟着人物走，不裁切人物 */
+.yupet::before{
+  content:"";position:absolute;left:50%;bottom:0;
+  width:66%;height:15px;margin-left:-33%;
+  border-radius:50%;pointer-events:none;
+  background:radial-gradient(ellipse at 50% 50%,rgba(10,22,26,.34),rgba(10,22,26,.14) 55%,rgba(10,22,26,0) 74%);
+  filter:blur(.4px);
+  transition:width .3s ease,opacity .3s ease;
+}
+/* 走路时影子收紧一点，看着有起伏 */
+.yupet[data-state="walk"]::before{width:48%;opacity:.8}
+
 .yupet-body{
   position:relative;width:100%;height:100%;
-  border-radius:26%;overflow:hidden;
-  box-shadow:0 6px 18px rgba(10,20,24,.20);
-  transform-origin:50% 100%;
-  animation:yupet-breathe 4.2s ease-in-out infinite;
+  transform-origin:50% 96%;
+  animation:yupet-idle 5.6s ease-in-out infinite;
+  transition:transform .18s ease-out;
 }
-.yupet.is-drag .yupet-body{animation:none}
 .yupet.is-paused .yupet-body{animation-play-state:paused}
+
 .yupet img{
   position:absolute;left:0;top:0;width:100%;height:100%;
-  object-fit:cover;opacity:0;transition:opacity .16s linear;
+  object-fit:contain;object-position:50% 100%;
+  opacity:0;transition:opacity .14s linear,transform .2s ease-out;
   pointer-events:none;-webkit-user-drag:none;
+  transform-origin:50% 90%;
 }
-/* 三态只切 opacity：同一位置叠三张图，状态切换不重排、不重绘布局 */
+/* 五态只切 opacity：同一位置叠图，状态切换不重排 */
 .yupet.ready[data-state="idle"] img[data-s="idle"],
 .yupet.ready[data-state="talk"] img[data-s="talk"],
-.yupet.ready[data-state="happy"] img[data-s="happy"]{opacity:1}
-.yupet[data-state="happy"] .yupet-body{animation:yupet-bounce .5s ease-out 1}
-.yupet[data-state="talk"] .yupet-body{animation:yupet-breathe 1.6s ease-in-out infinite}
+.yupet.ready[data-state="happy"] img[data-s="happy"],
+.yupet.ready[data-state="sleep"] img[data-s="sleep"],
+.yupet.ready[data-state="walk"] img[data-s="walk"]{opacity:1}
 
-@keyframes yupet-breathe{
-  0%,100%{transform:scale(1)}
-  50%{transform:scale(1.03)}
+/* 走路图是朝左画的：往右走时镜像 */
+.yupet[data-face="right"] img[data-s="walk"]{transform:scaleX(-1)}
+
+/* 悬停时轻微提亮投影，别像块死图 */
+.yupet:hover .yupet-body{filter:drop-shadow(0 6px 12px rgba(16,36,44,.18))}
+
+.yupet[data-state="talk"] .yupet-body{animation:yupet-talk 1.5s ease-in-out infinite}
+.yupet[data-state="happy"] .yupet-body{animation:yupet-happy .62s ease-out 1}
+.yupet[data-state="sleep"] .yupet-body{animation:yupet-sleep 5.2s ease-in-out infinite}
+.yupet[data-state="walk"] .yupet-body{animation:yupet-walk .46s ease-in-out infinite}
+
+/* 双击转一圈 */
+.yupet.is-spin .yupet-body{animation:yupet-spin .68s cubic-bezier(.34,.9,.3,1) 1}
+
+/* ---------- 说话气泡 ---------- */
+.yupet-say{
+  position:absolute;left:50%;bottom:calc(100% - 4px);
+  transform:translate3d(-50%,6px,0) scale(.96);
+  max-width:190px;min-width:44px;width:max-content;
+  padding:7px 11px;border-radius:14px;
+  background:#fff;color:#22333a;
+  font-size:12.5px;line-height:1.45;text-align:center;
+  white-space:normal;word-break:break-word;
+  box-shadow:0 6px 18px rgba(12,24,28,.16);
+  opacity:0;pointer-events:none;
+  transition:opacity .16s linear,transform .18s cubic-bezier(.3,1.4,.5,1);
 }
-@keyframes yupet-bounce{
+.yupet-say::after{
+  content:"";position:absolute;left:50%;bottom:-5px;width:10px;height:10px;
+  margin-left:-5px;background:#fff;
+  transform:rotate(45deg);border-radius:2px;
+}
+.yupet-say.on{opacity:1;transform:translate3d(-50%,0,0) scale(1)}
+
+/* 贴着屏幕右边缘时，气泡改成右对齐，别被裁掉 */
+.yupet[data-side="r"] .yupet-say{left:auto;right:-6px;transform:translate3d(0,6px,0) scale(.96)}
+.yupet[data-side="r"] .yupet-say.on{transform:translate3d(0,0,0) scale(1)}
+.yupet[data-side="r"] .yupet-say::after{left:auto;right:30px}
+
+@keyframes yupet-idle{
+  0%,100%{transform:translateY(0) rotate(0) scale(1)}
+  25%{transform:translateY(-1px) rotate(-1.3deg) scale(1.008)}
+  50%{transform:translateY(-2.5px) rotate(0) scale(1.014)}
+  75%{transform:translateY(-1px) rotate(1.3deg) scale(1.008)}
+}
+@keyframes yupet-talk{
+  0%,100%{transform:translateY(0) scale(1)}
+  50%{transform:translateY(-2px) scale(1.02)}
+}
+@keyframes yupet-happy{
   0%{transform:translateY(0) scale(1)}
-  35%{transform:translateY(-7px) scale(1.05)}
-  70%{transform:translateY(0) scale(.98)}
+  32%{transform:translateY(-12px) scale(1.05,.96)}
+  62%{transform:translateY(1px) scale(.96,1.04)}
+  82%{transform:translateY(-3px) scale(1.01)}
   100%{transform:translateY(0) scale(1)}
+}
+@keyframes yupet-sleep{
+  0%,100%{transform:translateY(2px) scale(.985,.97)}
+  50%{transform:translateY(0) scale(1)}
+}
+/* 走路：上下踏步 + 轻微前后倾，跟位移叠在一起才有"走"的感觉 */
+@keyframes yupet-walk{
+  0%{transform:translateY(0) rotate(-1.4deg) scale(1)}
+  28%{transform:translateY(-5px) rotate(.4deg) scale(1.012,.99)}
+  56%{transform:translateY(0) rotate(1.4deg) scale(1)}
+  82%{transform:translateY(-3px) rotate(0) scale(1.008,.994)}
+  100%{transform:translateY(0) rotate(-1.4deg) scale(1)}
+}
+@keyframes yupet-spin{
+  0%{transform:rotate(0) scale(1)}
+  50%{transform:rotate(180deg) scale(1.06)}
+  100%{transform:rotate(360deg) scale(1)}
 }
 
 /* ---------- 设置面板里的桌宠页 ---------- */
@@ -64,6 +147,13 @@
 .yupet-note{font-size:11.5px;color:var(--ink3,#8a979b);margin:10px 0 0}
 
 @media (prefers-reduced-motion: reduce){
-  .yupet-body,.yupet[data-state="talk"] .yupet-body,.yupet[data-state="happy"] .yupet-body{animation:none}
+  .yupet-body,.yupet[data-state="talk"] .yupet-body,.yupet[data-state="happy"] .yupet-body,
+  .yupet[data-state="sleep"] .yupet-body,.yupet[data-state="walk"] .yupet-body{animation:none}
   .yupet img{transition:none}
+}
+
+/* 手机上小一点，别挡内容 */
+@media (max-width:640px){
+  .yupet{width:96px;height:128px}
+  .yupet-say{font-size:12px;max-width:150px}
 }

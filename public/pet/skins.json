@@ -1,7 +1,22 @@
 {
-  "version": 1,
-  "default": "yuyu",
+  "version": 5,
+  "default": "feiyu",
   "skins": [
+    {
+      "id": "feiyu",
+      "name": "大肥鱼",
+      "license": "网络同人二创形象（社区接力创作，非官方），AI 重新绘制",
+      "source": "按 DeepSeek 鲸鱼娘（蓝色大肥鱼）的社区共识特征用 AI 重新绘制，母版在 docs/pet/feiyu/",
+      "states": {
+        "idle": "/pet/feiyu/idle.webp",
+        "talk": "/pet/feiyu/talk.webp",
+        "happy": "/pet/feiyu/happy.webp",
+        "sleep": "/pet/feiyu/sleep.webp",
+        "walk": "/pet/feiyu/walk.webp"
+      },
+      "avatar": "/pet/feiyu/avatar.webp",
+      "portrait": "/pet/feiyu/portrait.webp"
+    },
     {
       "id": "yuyu",
       "name": "与鱼",
@@ -10,7 +25,8 @@
       "states": {
         "idle": "/pet/yuyu/idle.webp",
         "talk": "/pet/yuyu/talk.webp",
-        "happy": "/pet/yuyu/happy.webp"
+        "happy": "/pet/yuyu/happy.webp",
+        "sleep": "/pet/yuyu/idle.webp"
       },
       "avatar": "/pet/yuyu/avatar.webp",
       "portrait": "/pet/yuyu/portrait.webp"
@@ -23,7 +39,8 @@
       "states": {
         "idle": "/pet/whale/idle.webp",
         "talk": "/pet/whale/talk.webp",
-        "happy": "/pet/whale/happy.webp"
+        "happy": "/pet/whale/happy.webp",
+        "sleep": "/pet/whale/idle.webp"
       },
       "avatar": "/pet/whale/avatar.webp",
       "portrait": "/pet/whale/portrait.webp"
@@ -36,7 +53,8 @@
       "states": {
         "idle": "/pet/frog/idle.webp",
         "talk": "/pet/frog/talk.webp",
-        "happy": "/pet/frog/happy.webp"
+        "happy": "/pet/frog/happy.webp",
+        "sleep": "/pet/frog/idle.webp"
       },
       "avatar": "/pet/frog/avatar.webp",
       "portrait": "/pet/frog/portrait.webp"
@@ -49,7 +67,8 @@
       "states": {
         "idle": "/pet/tuanzi/idle.webp",
         "talk": "/pet/tuanzi/talk.webp",
-        "happy": "/pet/tuanzi/happy.webp"
+        "happy": "/pet/tuanzi/happy.webp",
+        "sleep": "/pet/tuanzi/idle.webp"
       },
       "avatar": "/pet/tuanzi/avatar.webp",
       "portrait": "/pet/tuanzi/portrait.webp"
