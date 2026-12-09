@@ -19,7 +19,7 @@ const cfg = require('../config.js');
 const STATE_FILE = path.join(cfg.workspace, 'data', 'pet-proactive.json');
 const MIN_EVENTS = 4;                 // 少于 4 笔不值得单独提一次
 const COOLDOWN_MS = 25 * 60 * 1000;   // 两次提醒至少隔 25 分钟
-const WINDOW_MS = 45 * 60 * 1000;     // 只看最近 45 分钟
+const WINDOW_MS = 15 * 60 * 1000;     // 只认最近 15 分钟内的互动，太旧的账不补发
 const QUIET_MS = 40 * 1000;           // 最后一笔之后要安静这么久，确认他撒手了
 const TAIL_BYTES = 512 * 1024;        // 只读 chatlog 尾部，不整读几 MB
 
