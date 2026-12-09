@@ -12,7 +12,10 @@
      只比原始串的话这条预上色永远不命中，刷新时会先闪一下白再跳成深海。 */
   try{var _t=localStorage.getItem('yu_theme');
     if(_t&&_t.charAt(0)==='"'){try{_t=JSON.parse(_t);}catch(e2){}}
-    if(_t==='white'||_t==='sky'||_t==='sea'||_t==='warm')document.documentElement.dataset.bg=(_t==='warm'?'white':_t),document.documentElement.dataset.yu=_t;}catch(e){}
+    if(_t==='white'||_t==='sky'||_t==='sea'||_t==='warm')document.documentElement.dataset.bg=(_t==='warm'?'white':_t),document.documentElement.dataset.yu=_t;
+    var _cur=document.documentElement.dataset.yu||'white';
+    var _po=matchMedia('(orientation: portrait) and (max-width: 900px)').matches;
+    (new Image()).src='/bg/'+(_po?'p-':'')+_cur+'.jpg?v=3';}catch(e){}
 </script>
 <style>
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
@@ -20,8 +23,8 @@
 :root{
   --ink:#17232a;--ink2:#5a6a72;--ink3:#93a2aa;--line:#e8ecec;--line2:#d6dedd;
   --paper:#fff;--paper2:#f6f8f8;--paper3:#eef3f3;
-  --accent:#2f7f8c;--accent-soft:#e9f5f5;--accent-2:#e08a63;
-  --mine:#2f7f8c;--bub:#f1f5f5;--side:#fafcfc;
+  --accent:#2f6f6a;--accent-soft:#eaf5f3;--accent-2:#e08a63;
+  --mine:#2f6f6a;--bub:#f1f5f5;--side:#fafcfc;
   --shadow:0 10px 30px rgba(20,40,45,.06);--r:14px;
 }
 html[data-bg="sky"]{--ink:#142b3a;--ink2:#4b6b7e;--ink3:#7795a7;--line:rgba(28,78,110,.13);--line2:rgba(28,78,110,.22);
@@ -31,21 +34,45 @@ html[data-bg="sea"]{--ink:#eaf4f6;--ink2:#b9d0d8;--ink3:#86a3ae;--line:rgba(255,
 html[data-yu="warm"]{--ink:#2c211c;--ink2:#6d5a50;--ink3:#9d887c;--line:#efe6df;--line2:#e0d2c7;
   --paper:#fff;--paper2:#fbf6f1;--paper3:#f5ece4;--accent:#b06f4e;--accent-soft:#f9eee6;--side:#fdf8f3;--bub:#f6ece3;--mine:#b06f4e;}
 html,body{height:100%;}
+/* 2026-11-28 背景底图（只换视觉，不动 data-bg/data-yu 切换逻辑） */
+html[data-bg="white"] body{background-color:var(--paper);background-image:url('/bg/white.jpg?v=3');background-position:center;background-size:cover;background-repeat:no-repeat;background-attachment:fixed;}
+html[data-bg="sky"] body{background-color:var(--paper);background-image:url('/bg/sky.jpg?v=3');background-position:center;background-size:cover;background-repeat:no-repeat;background-attachment:fixed;}
+html[data-bg="sea"] body{background-color:var(--paper);background-image:url('/bg/sea.jpg?v=3');background-position:center;background-size:cover;background-repeat:no-repeat;background-attachment:fixed;}
+html[data-yu="warm"] body{background-color:var(--paper);background-image:url('/bg/warm.jpg?v=3');background-position:center;background-size:cover;background-repeat:no-repeat;background-attachment:fixed;}
+/* 2026-11-28 动态背景视频层（只跟随 data-bg/data-yu，不改动原有切换逻辑） */
+#bgv{position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none;}
+#bgv video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center;opacity:0;transition:opacity .3s ease;pointer-events:none;}
+/* 只有「当前主题 + 已经真的出帧」才显示，避免未就绪的空白帧一闪 */
+#bgv video.on.ready{opacity:1;}
+#bgv .bgvscrim{position:absolute;inset:0;pointer-events:none;}
+html[data-bg="white"] #bgv .bgvscrim{background:linear-gradient(180deg,rgba(255,255,255,.48),rgba(255,255,255,.66));}
+html[data-bg="sky"] #bgv .bgvscrim{background:linear-gradient(180deg,rgba(242,248,252,.34),rgba(242,248,252,.48) 46%,rgba(255,255,255,.58));}
+html[data-bg="sea"] #bgv .bgvscrim{background:linear-gradient(180deg,rgba(16,42,56,.50),rgba(16,42,56,.60) 55%,rgba(10,30,42,.70));}
+html[data-yu="warm"] #bgv .bgvscrim{background:linear-gradient(180deg,rgba(251,246,241,.40),rgba(251,246,241,.58));}
+@media (orientation: portrait) and (max-width: 900px){
+  html[data-bg="white"] #bgv .bgvscrim{background:linear-gradient(180deg,rgba(255,255,255,.52),rgba(255,255,255,.68));}
+  html[data-bg="sky"] #bgv .bgvscrim{background:linear-gradient(180deg,rgba(242,248,252,.34),rgba(242,248,252,.48) 46%,rgba(255,255,255,.58));}
+  html[data-bg="sea"] #bgv .bgvscrim{background:linear-gradient(180deg,rgba(16,42,56,.46),rgba(16,42,56,.56) 55%,rgba(10,30,42,.66));}
+  html[data-yu="warm"] #bgv .bgvscrim{background:linear-gradient(180deg,rgba(251,246,241,.42),rgba(251,246,241,.58));}
+}
+/* 2026-11-28 竖屏专用构图 */
+@media (orientation: portrait) and (max-width: 900px){
+  html[data-bg="white"] body{background-image:url('/bg/p-white.jpg?v=3');}
+  html[data-bg="sky"] body{background-image:url('/bg/p-sky.jpg?v=3');}
+  html[data-bg="sea"] body{background-image:url('/bg/p-sea.jpg?v=3');}
+  html[data-yu="warm"] body{background-image:url('/bg/p-warm.jpg?v=3');}
+}
 body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif;
   color:var(--ink);background:var(--paper);-webkit-font-smoothing:antialiased;overflow:hidden;transition:background .3s,color .3s;}
 button,input,textarea{font-family:inherit;}button{cursor:pointer;color:inherit;}
 a{color:inherit;text-decoration:none;}
 ::-webkit-scrollbar{width:8px;height:8px}::-webkit-scrollbar-thumb{background:var(--line2);border-radius:8px}
 
-/* ============ 启动占位：自动进房成功后移除 ============ */
 .seal{width:30px;height:30px;flex:0 0 auto;border-radius:9px;display:grid;place-items:center;background:var(--accent);
   color:#fff;font-size:15px;font-family:"Songti SC","Noto Serif SC",serif;font-weight:700;box-shadow:0 6px 16px rgba(20,60,70,.16);}
-#boot{position:fixed;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;text-align:center;
-  background:var(--paper);color:var(--ink2);font-size:14px;line-height:1.9;}
-#boot .bfish{font-size:34px;}
-
+/* 进门卡片（房间号）已删除，2026-11-28 账号系统改成打开即进 */
 /* ============ 主框架 ============ */
-#app{position:fixed;inset:0;display:grid;grid-template-columns:248px minmax(0,1fr);background:var(--paper);}
+#app{position:fixed;inset:0;display:grid;grid-template-columns:248px minmax(0,1fr);background:transparent;}
 .side{border-right:1px solid var(--line);background:var(--side);display:flex;flex-direction:column;min-height:0;overflow-y:auto;}
 .side-top{padding:18px 16px 14px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:9px;}
 .side-top .seal{width:26px;height:26px;font-size:13px;border-radius:8px;}
@@ -198,7 +225,7 @@ header{flex:0 0 auto;display:flex;align-items:center;gap:10px;padding:11px 16px;
 .avatar-grid button{aspect-ratio:1;border-radius:10px;border:1px solid var(--line2);background:var(--paper2);font-size:20px;}
 .avatar-grid button[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft);}
 .ov-row{display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap;}
-.ov-row input[type=text],.ov-row input[type=password]{flex:1 1 auto;min-width:140px;padding:9px 11px;border:1px solid var(--line2);border-radius:9px;
+.ov-row input[type=text]{flex:1 1 auto;min-width:140px;padding:9px 11px;border:1px solid var(--line2);border-radius:9px;
   background:var(--paper2);color:var(--ink);font-size:14px;outline:none;}
 .chips{display:flex;gap:6px;flex-wrap:wrap;}
 .chip{padding:6px 11px;border-radius:9px;border:1px solid var(--line2);background:var(--paper2);font-size:12px;}
@@ -267,10 +294,11 @@ header{flex:0 0 auto;display:flex;align-items:center;gap:10px;padding:11px 16px;
     transition:transform .24s ease;box-shadow:14px 0 40px rgba(0,0,0,.12);}
   .side.open{transform:none;}
   /* 侧栏打开时不再压暗页面：只留一层透明可点区域，点空白处收起抽屉。
-     以前是 rgba(10,20,25,.35)，看起来像整屏亮度被调低，用户明确不想要。 */
+     以前是 rgba(10,20,25,.35)，看起来像整屏亮度被调低，老板明确不想要。 */
   .side-mask{position:fixed;inset:0;background:transparent;z-index:23;}
   .msg .col{max-width:82%;}
   .avatar-grid{grid-template-columns:repeat(6,1fr);}
+  .jfeats span{font-size:10.5px;}
 }
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;}}
 </style>
@@ -319,17 +347,25 @@ header{flex:0 0 auto;display:flex;align-items:center;gap:10px;padding:11px 16px;
 </style>
 </head>
 <body>
+<div id="bgv" aria-hidden="true">
+  <video class="v-white" data-v="white" muted loop playsinline preload="none" disableRemotePlayback></video>
+  <video class="v-sky" data-v="sky" muted loop playsinline preload="none" disableRemotePlayback></video>
+  <video class="v-sea" data-v="sea" muted loop playsinline preload="none" disableRemotePlayback></video>
+  <video class="v-warm" data-v="warm" muted loop playsinline preload="none" disableRemotePlayback></video>
+  <div class="bgvscrim"></div>
+</div>
+
 
 <!-- ============ 启动占位：自动进房成功后移除 ============ -->
-<div id="boot">
+<div id="boot" style="position:fixed;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;background:#fff;color:#666;font-size:14px;text-align:center;line-height:1.9">
   <div>
-    <div class="bfish">🐟</div>
+    <div style="font-size:34px">🐟</div>
     <div id="bootTxt">正在游进去…</div>
-    <button id="bootRetry" class="hidden" onclick="location.reload()" style="margin-top:10px;padding:7px 16px;border:1px solid var(--line2);border-radius:9px;background:var(--paper);font-size:13px;color:var(--ink2)">重试</button>
+    <button id="bootRetry" class="hidden" onclick="location.reload()" style="margin-top:10px;padding:7px 16px;border:1px solid #ddd;border-radius:9px;background:#fff;font-size:13px;color:#444">重试</button>
   </div>
 </div>
 
-<!-- ============ 主界面 ============ -->
+<!-- ============ 主界面（打开即进，不再有进门卡片） ============ -->
 <div id="app" class="hidden">
   <aside class="side" id="side">
     <div class="side-top"><span class="seal">和</span><b>与鱼</b><span class="v">v5.001</span></div>
@@ -354,12 +390,12 @@ header{flex:0 0 auto;display:flex;align-items:center;gap:10px;padding:11px 16px;
       </div>
     </div>
     <div class="side-sec">
-      <div class="side-h">房间里的小仓库</div>
+      <div class="side-h">我的小仓库</div>
       <div class="stat"><span id="stStk">收藏表情 0</span></div>
     </div>
     <div class="side-foot">
       <a href="/">← 回大厅</a>
-      <button id="copyLink">🔗 复制链接</button>
+      <button id="copyLink">🔗 复制本站链接</button>
       <button id="clearRoom">🧹 清空本地显示</button>
     </div>
   </aside>
@@ -369,7 +405,7 @@ header{flex:0 0 auto;display:flex;align-items:center;gap:10px;padding:11px 16px;
       <button class="hbtn" id="menuBtn" title="侧栏" aria-label="侧栏">☰</button>
       <a class="hbtn" href="/" title="回大厅" aria-label="回大厅">←</a>
       <div class="hmeta">
-        <div class="t">与鱼</div>
+        <div class="t">与鱼 <b id="codeTxt">小鱼</b></div>
         <div class="s"><span class="dot" id="peerDot"></span><span id="peerTxt">等待对方游进来…</span></div>
       </div>
       <div class="hacts">
@@ -422,7 +458,7 @@ header{flex:0 0 auto;display:flex;align-items:center;gap:10px;padding:11px 16px;
     <button data-pane="look" role="tab" aria-selected="false">外观</button>
     <button data-pane="voice" role="tab" aria-selected="false">语音</button>
     <button data-pane="music" role="tab" aria-selected="false">音乐</button>
-    <button data-pane="ai" role="tab" aria-selected="false">AI 设置</button>
+    <button data-pane="pet" role="tab" aria-selected="false">桌宠</button>
   </div>
 
   <!-- ===== tab 1 · 资料 ===== -->
@@ -435,7 +471,7 @@ header{flex:0 0 auto;display:flex;align-items:center;gap:10px;padding:11px 16px;
     <div class="ov-sec"><label>字号</label><div class="chips" id="fontChips">
       <button class="chip" data-f="-1">小</button><button class="chip" data-f="0">标准</button><button class="chip" data-f="1">大</button>
     </div></div>
-    <p class="ov-note">名字直接跟随本机账号名；头像、气泡和字号会同步给房间里的对方；背景在「外观」里，只保存在这台设备。</p>
+    <p class="ov-note">名字直接跟随你的登录账号（想改显示名请到「我的账号」改账号名）；头像、气泡和字号会同步给对方；背景在「外观」里，只保存在这台设备。</p>
   </section>
 
   <!-- ===== tab 2 · 外观 ===== -->
@@ -543,20 +579,8 @@ header{flex:0 0 auto;display:flex;align-items:center;gap:10px;padding:11px 16px;
     <p class="ov-note">音乐是全站的：在这里改，首页播的也是同一首、同一个音量。</p>
   </section>
 
-  <!-- ===== tab 5 · AI 设置（聊天机器人的 LLM 配置，存 Node 侧 config.json）
-       GET  /api/settings/llm → { llmBase, llmModel, hasKey, keyTail }
-       POST /api/settings/llm ← { llmBase, llmKey, llmModel }，llmKey 空串 = 保留原 Key ===== -->
-  <section class="set-pane hidden" id="paneAI" role="tabpanel" aria-label="AI 设置">
-    <div class="ov-sec">
-      <label>机器人（LLM）</label>
-      <div class="ov-row"><span class="tts-state" id="llmState">未配置</span></div>
-      <div class="ov-row"><input type="text" id="llmBase" placeholder="接口地址，默认 https://api.deepseek.com/v1" autocomplete="off" spellcheck="false"></div>
-      <div class="ov-row"><input type="text" id="llmModel" placeholder="模型名，默认 deepseek-chat" autocomplete="off" spellcheck="false"></div>
-      <div class="ov-row"><input type="password" id="llmKey" placeholder="填你自己的 DeepSeek sk-key，留空则机器人不说话" autocomplete="new-password" spellcheck="false"></div>
-      <p class="ov-note" style="margin-top:8px">Key 只存在你自己的服务器上，页面永远不回显完整 Key，只显示后四位；输入框留空再保存 = 不改动现有 Key。</p>
-    </div>
-    <p class="ov-note">机器人的回复由这个接口驱动；没配 Key 时她只做动作、不说话。</p>
-  </section>
+  <!-- ===== tab 5 · 桌宠（内容由 /pet/pet.js 渲染） ===== -->
+  <section class="set-pane hidden" id="panePet" role="tabpanel" aria-label="桌宠"></section>
 
   <button class="ov-done" id="sDone">保存</button>
   <div class="smsg" id="sMsg"></div>
@@ -573,7 +597,7 @@ header{flex:0 0 auto;display:flex;align-items:center;gap:10px;padding:11px 16px;
   <!-- [EXTERNAL-DEP · TTS] 文字转语音：服务器用 edge-tts 合成，不占浏览器 -->
   <div style="border-top:1px solid var(--line);margin-top:14px;padding-top:14px">
     <div style="font-size:12px;color:var(--ink2);margin-bottom:7px">🔊 或者让它念一段文字：</div>
-    <textarea id="ttsText" rows="2" maxlength="800" placeholder="输入要念的内容，比如「用户，该吃饭啦」"
+    <textarea id="ttsText" rows="2" maxlength="800" placeholder="输入要念的内容，比如「老板，该吃饭啦」"
       style="width:100%;box-sizing:border-box;padding:9px 11px;border:1px solid var(--line);border-radius:10px;
              background:var(--bub);color:var(--ink);font:inherit;font-size:13px;resize:vertical"></textarea>
     <div style="display:flex;gap:8px;align-items:center;margin-top:8px">
@@ -587,7 +611,7 @@ header{flex:0 0 auto;display:flex;align-items:center;gap:10px;padding:11px 16px;
       </select>
       <button class="pri" id="ttsGo" style="padding:7px 14px">合成并发送</button>
     </div>
-    <div id="ttsHint" style="font-size:11px;color:var(--ink3);margin-top:6px">合成约 2 秒，生成后直接发到房间</div>
+    <div id="ttsHint" style="font-size:11px;color:var(--ink3);margin-top:6px">合成约 2 秒，生成后直接发出去</div>
   </div>
 </div>
 
@@ -637,14 +661,40 @@ var PANEL='',FACE_TAB='face';
 var theme=ls('yu_theme','')|| (localStorage.getItem('wnav_bg')||'white');
 if(['white','sky','sea','warm'].indexOf(theme)<0)theme='white';
 
+function bgvPortrait(){try{return !!(window.matchMedia&&window.matchMedia('(orientation: portrait) and (max-width: 900px)').matches);}catch(e){return false;}}
+function bgvReduced(){try{return !!(window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches);}catch(e){return false;}}
+function syncBgv(){
+  var wrap=document.getElementById('bgv');if(!wrap)return;
+  var vids=wrap.querySelectorAll('video'),cur=theme;
+  for(var i=0;i<vids.length;i++){
+    var v=vids[i],k=v.dataset.v;
+    if(k===cur){
+      if(bgvReduced()){if(!v.paused)v.pause();continue;}
+      var src='/bg/video/'+(bgvPortrait()?'p':'l')+k+'.mp4?v=3';
+      if(v.dataset.cur!==src){v.dataset.cur=src;v.poster='/bg/video/poster/'+(bgvPortrait()?'p':'l')+k+'.jpg?v=3';v.src=src;v.load();}
+      v.classList.add('on');
+      if(!v.dataset.bound){v.dataset.bound='1';v.addEventListener('playing',function(e){var t=e.currentTarget;t.classList.add('ready');});v.addEventListener('error',function(e){e.currentTarget.classList.remove('ready');});}
+      if(v.readyState>=3&&!v.paused)v.classList.add('ready');
+      var pr=v.play();
+      if(pr&&pr.then)pr.then(function(){v.classList.add('ready');}).catch(function(){});
+      else if(pr&&pr.catch)pr.catch(function(){});
+    }else{v.classList.remove('on');v.classList.remove('ready');if(!v.paused)v.pause();}
+  }
+}
 function applyTheme(t){
   theme=t;save('yu_theme',t);
   document.documentElement.dataset.yu=t;
   document.documentElement.dataset.bg=(t==='warm'?'white':t);
   try{localStorage.setItem('wnav_bg',(t==='warm'?'white':t));}catch(e){}
   Array.prototype.forEach.call(document.querySelectorAll('[data-t]'),function(b){b.setAttribute('aria-pressed',b.dataset.t===t?'true':'false');});
+  if(typeof syncBgv==='function')syncBgv();
 }
 applyTheme(theme);
+window.addEventListener('orientationchange',function(){var w=document.getElementById('bgv');if(!w)return;var v=w.querySelectorAll('video');for(var i=0;i<v.length;i++)v[i].dataset.cur='';syncBgv();});
+/* 自动播放被拦时撤掉视频（静图与首帧同像素），首次触摸重试 */
+setTimeout(function(){var w=document.getElementById('bgv');if(!w)return;var v=w.querySelectorAll('video');for(var i=0;i<v.length;i++){var e=v[i];if(!e.classList.contains('ready')&&(e.paused||e.readyState<2)){e.classList.remove('on');e.removeAttribute('src');try{e.load();}catch(x){}}}},2500);
+(function(){function again(){var w=document.getElementById('bgv');if(w){var v=w.querySelectorAll('video');for(var i=0;i<v.length;i++)v[i].dataset.cur='';}syncBgv();document.removeEventListener('touchstart',again,true);document.removeEventListener('pointerdown',again,true);}
+document.addEventListener('touchstart',again,true);document.addEventListener('pointerdown',again,true);})();
 
 function avHTML(v,cls){
   v=String(v||'🐟');
@@ -659,27 +709,31 @@ function bubbleStyle(m){
 }
 
 /* ---------------- 打开即进（2026-11-28：房间号 / 进门卡片已删） ----------------
-   手机端没有账号系统，也没有 /api/auth/me；房间固定用 local，
-   服务端会把 code 转大写，落到 data/yu/LOCAL.json。昵称固定「用户」，头像沿用本地缓存或默认 🐟。 */
-var CODE='local';
+   房间归属由服务端决定：登录了用 uid，URL 带 ?code=xxx 的用 code，都没有用 local。
+   昵称头像优先取账号资料（/api/auth/me），没登录就沿用本地缓存 / 默认「老板」。 */
+var AUTO_CODE=(function(){
+  var q=new URLSearchParams(location.search);
+  return (q.get('code')||q.get('room')||'').toUpperCase().replace(/[^A-Z0-9_-]/g,'');
+})();
+function joinMsg(t,bad){var el=$('joinMsg');if(!el)return;el.textContent=t;el.style.color=bad?'#c0564b':'var(--accent)';}
 function bootFail(t){
   var el=$('bootTxt');if(el)el.textContent=t;
   var b=$('bootRetry');if(b)b.classList.remove('hidden');
 }
-
-/* 本机版没有登录页，但 Android 壳把首次启动填的名字写进了 /api/auth/me；
-   名字统一读它，页面不再提供改名入口。 */
 function loadAccountProfile(){
   return fetch('/api/auth/me',{credentials:'same-origin'}).then(function(x){return x.json();}).then(function(me){
     if(me&&me.ok){
       PROFILE.name=me.name||PROFILE.name;
+      PROFILE.avatar=me.avatar||PROFILE.avatar||'🐟';
       save('yu_profile',PROFILE);
     }
   }).catch(function(){});
 }
+
 async function enterRoom(){
   try{
-    var payload={code:CODE,pid:PID,name:PROFILE.name||'用户',avatar:PROFILE.avatar||'🐟',bubble:PROFILE.bubble||'',fontSize:PROFILE.fontSize||0};
+    var payload={pid:PID,name:PROFILE.name||'老板',avatar:PROFILE.avatar||'🐟',bubble:PROFILE.bubble||'',fontSize:PROFILE.fontSize||0};
+    if(AUTO_CODE)payload.code=AUTO_CODE;
     var r=await fetch('/api/yu/enter',{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify(payload)}).then(x=>x.json());
     if(r.error){bootFail(r.error);return;}
@@ -702,9 +756,8 @@ async function enterRoom(){
     }catch(e){}
     pingT=setInterval(function(){fetch('/api/yu/ping',{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({code:CODE,pid:PID})}).catch(function(){});},8000);
-  }catch(e){bootFail('连不上服务，稍后再试');}
+  }catch(e){bootFail('连不上服务器，稍后再试');}
 }
-loadAccountProfile().then(enterRoom);
 
 /* ---------------- 实时 ---------------- */
 function connect(){
@@ -767,6 +820,7 @@ function paintMood(m){
   hint.textContent=m.why?('刚因为「'+m.why+'」'):'她的心情变了她自己会说';
   row.title=m.why||'';
   dot.style.background=moodColor(m.band);
+  if(window.YuPet)window.YuPet.mood(m.band);
 }
 function loadMood(){
   fetch('/api/yu/mood').then(function(r){return r.json();}).then(paintMood).catch(function(){});
@@ -792,6 +846,7 @@ function paintPeer(){
   var act=PEER&&PEER.act?PEER.act:'';
   $('peerDot').className='dot '+(PEER&&(PEER.online||act)?'on':'');
   $('peerTxt').textContent=PEER?(PEER.name+' · '+(act||(PEER.online?'在线':'暂时离开'))):'等待对方游进来…';
+  if(window.YuPet)window.YuPet.peerAct(act);
 }
 function paintStats(){
   $('stStk').textContent='收藏表情 '+STICKERS.length;
@@ -837,6 +892,7 @@ function ingest(m){
   var stick=atBottom;
   box.insertAdjacentHTML('beforeend',renderMsg(m));
   if(stick)scrollBottom(true);else $('jump').classList.remove('hidden');
+  if(m.type!=='sys'&&m.pid!==PID&&window.YuPet)window.YuPet.peerMsg();
 }
 function linkify(s){return esc(s).replace(/(https?:\/\/[^\s<]+)/g,'<a href="$1" target="_blank" rel="noopener">$1</a>');}
 
@@ -1118,11 +1174,11 @@ $('recSend').onclick=async function(){
  *   语音 → POST /api/settings/tts（config.json 的 key / 模型 / 音色）
  *   外观 → 点色块就生效（applyTheme 自己写 localStorage），没有后端可提交，按钮只是「完成」
  * 音乐 → 不提交，直接改全站音频（WNAV_AUDIO），按钮只是「完成」
- * 音乐以前只在首页设置里，用户说在与鱼里也想调，所以又加回第 4 个 tab：
+ * 音乐以前只在首页设置里，老板说在与鱼里也想调，所以又加回第 4 个 tab：
  *   两处读写同一套 localStorage / 同一个 WNAV_AUDIO，谁改谁生效。
  * 「连接（改地址 / 刷新 / 清缓存）」仍然只在首页设置的「手机壳」里（壳能力是全站的）。
  */var SET_TAB='profile';
-var SET_BTN={profile:'保存',look:'完成',voice:'保存',music:'完成',ai:'保存'};
+var SET_BTN={profile:'保存',look:'完成',voice:'保存',music:'完成',pet:'完成'};
 /* 语音 tab 的本地状态：GET 回来的 apiStyle + 两家的音色列表 + 各自当前选中的 voice */
 var TTS={apiStyle:'breeze',voices:{breeze:[],mimo:[]},picked:{breeze:'',openai:''}};
 
@@ -1151,12 +1207,12 @@ function showPane(tab){
   $('paneLook').classList.toggle('hidden',SET_TAB!=='look');
   $('paneVoice').classList.toggle('hidden',SET_TAB!=='voice');
   $('paneMusic').classList.toggle('hidden',SET_TAB!=='music');
-  $('paneAI').classList.toggle('hidden',SET_TAB!=='ai');
+  $('panePet').classList.toggle('hidden',SET_TAB!=='pet');
   $('sDone').textContent=SET_BTN[SET_TAB];
   $('sMsg').textContent='';
   if(SET_TAB==='voice')loadTts();
-  if(SET_TAB==='ai')loadLlm();
   if(SET_TAB==='music')paintMusicPane();
+  if(SET_TAB==='pet'&&window.YuPet)window.YuPet.mountPanel($('panePet'));
 }
 /* 音乐 tab：全站音频的第二个入口（首页设置里也有一套，读写同一个 WNAV_AUDIO）
    paintMusicPane 负责回填；事件只在第一次调用时绑一次，之后每次 emit 只重画。 */
@@ -1255,7 +1311,7 @@ function closeSetup(){
 }
 /** 资料 tab 的提交：原 pDone 那段逻辑原样保留，只是从「完成」按钮挪到按 tab 分发的保存里 */
 async function saveProfile(){
-  /* 名字只读本机账号：这里不再从输入框取值，避免与账号名不一致 */
+  /* 名字只读账号：这里不再从输入框取值，避免与账号名不一致 */
   save('yu_profile',PROFILE);paintMe();
   try{await fetch('/api/yu/profile',{method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify({code:CODE,pid:PID,name:PROFILE.name,avatar:PROFILE.avatar,bubble:PROFILE.bubble,fontSize:PROFILE.fontSize})});}catch(e){}
@@ -1274,9 +1330,9 @@ $('sMask').onclick=closeSetup;
 $('uploadAv').onclick=function(){$('avFile').click();};
 $('sDone').onclick=function(){
   if(SET_TAB==='voice')return saveTts();
-  if(SET_TAB==='ai')return saveLlm();
   if(SET_TAB==='look'){closeSetup();toast('外观已切换');return;}
   if(SET_TAB==='music'){closeSetup();return;}
+  if(SET_TAB==='pet'){closeSetup();return;}
   if(SET_TAB==='profile')return saveProfile();
 };
 
@@ -1341,7 +1397,7 @@ async function loadTts(){
 }
 
 /* 「🔄 刷新音色」：现问一次插件（浏览器直连会跨域/够不到内网，走我们服务端代理）。
- * 带上输入框里现在的 key —— 用户常常是刚粘完 key、还没保存就想先看看有哪些嗓子。 */
+ * 带上输入框里现在的 key —— 老板常常是刚粘完 key、还没保存就想先看看有哪些嗓子。 */
 $('voiceRefresh').onclick=async function(){
   var btn=$('voiceRefresh');
   var tip=$('voiceTip');
@@ -1417,45 +1473,6 @@ $('styleChips').onclick=function(e){
   $('sMsg').textContent='';
 };
 
-/* ---------------- AI 设置 tab：LLM 接口地址 / 模型 / Key ----------------
- * GET  /api/settings/llm → { llmBase, llmModel, hasKey, keyTail }
- * POST /api/settings/llm ← { llmBase, llmKey, llmModel }，llmKey 空串 = 保留原 Key。
- * Key 永不回显完整值，只显示后四位（keyTail）。 */
-async function loadLlm(){
-  var st=$('llmState');
-  try{
-    var d=await fetch('/api/settings/llm').then(function(r){return r.json();});
-    if(!d||d.ok===false){st.textContent=(d&&d.error)||'读不到配置';st.className='tts-state';return;}
-    $('llmBase').value=d.llmBase||'';
-    $('llmModel').value=d.llmModel||'';
-    $('llmKey').value='';
-    if(d.hasKey){st.textContent='已配置 key：···'+(d.keyTail||'');st.className='tts-state on';}
-    else{st.textContent='未配置';st.className='tts-state';}
-  }catch(e){st.textContent='读不到配置，检查网络';st.className='tts-state';}
-}
-async function saveLlm(){
-  $('sMsg').textContent='保存中…';
-  try{
-    var r=await fetch('/api/settings/llm',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({llmBase:$('llmBase').value.trim(),llmKey:$('llmKey').value.trim(),llmModel:$('llmModel').value.trim()})
-    }).then(function(x){return x.json();});
-    if(!r||!r.ok){$('sMsg').textContent='❌ 保存失败：'+((r&&r.error)||'未知原因');return;}
-    $('llmKey').value='';
-    /* 保存后立刻测试一遍，用同一条提示告诉用户成功还是失败 */
-    $('sMsg').textContent='已保存，正在测试…';
-    var t=await fetch('/api/settings/llm/test',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})
-      .then(function(x){return x.json();}).catch(function(){return null;});
-    if(t&&t.ok){
-      $('sMsg').textContent='✅ 配置成功，连接正常（'+((t.ms||0)/1000).toFixed(1)+'s）'+(t.model?' · '+t.model:'');
-      toast('AI 配置成功');
-    }else{
-      $('sMsg').textContent='❌ 配置失败：'+((t&&t.error)||'网络不通');
-      toast('AI 配置失败，请检查');
-    }
-    await loadLlm();
-  }catch(e){$('sMsg').textContent='❌ 保存失败，检查网络';}
-}
-
 $('avFile').addEventListener('change',async function(e){
   var f=(e.target.files||[])[0];e.target.value='';if(!f)return;
   toast('头像上传中…');var r=await upload(f,'avatar');
@@ -1470,12 +1487,11 @@ function toggleSide(open){
 $('menuBtn').onclick=function(){toggleSide(!$('side').classList.contains('open'));};
 $('sideMask').onclick=function(){toggleSide(false);};
 function copyInvite(){
-  /* 手机端没有别人能连进来，邀请链接没意义：只复制当前页面地址备查。 */
-  var url=location.origin+'/yu.html';
+  var url=location.origin+'/yu';
   if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(url).then(function(){toast('链接已复制');},function(){toast(url);});
   else toast(url);
 }
-/* 侧栏保留一个复制入口（文案已从「邀请链接」改成「复制链接」） */
+/* 复制链接只剩侧栏那一个入口（页头的 🔗 已删：老板嫌图标多） */
 $('copyLink').onclick=copyInvite;
 $('clearRoom').onclick=function(){
   $('msgs').innerHTML='<div class="empty"><span class="big">🐟</span>本地显示已清空<br>刷新页面就能把聊天记录找回来</div>';
@@ -1527,9 +1543,12 @@ $('ttsGo').onclick=async function(){
   }catch(e){hint.textContent='合成失败：'+e.message;toast('合成失败');}
   finally{btn.disabled=false;btn.textContent='合成并发送';}
 };
+/* 打开页面就自动进（不再有进门按钮）：先取账号资料，再进房间 */
+loadAccountProfile().then(enterRoom);
 /* 关掉上面那个大闭包：这台「合成并发送」按钮要用 $ / toast / CODE / PID / closeRec，
    以前 })(); 摆在这段前面，一加载就 ReferenceError（按钮永远绑不上），现在挪到最后。 */
 })();
 </script>
+<script src="/pet/pet.js" defer></script>
 </body>
 </html>

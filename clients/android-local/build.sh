@@ -31,7 +31,7 @@ WIN_JAR="$(cygpath -w "$PLATFORM/android.jar")"
 
 APK_UNSIGNED="$BUILD/app-unsigned.apk"
 APK_ALIGNED="$BUILD/app-aligned.apk"
-APK_OUT="$BUILD/happy-nav-local-1.7.apk"
+APK_OUT="$BUILD/happy-nav-local-1.8.apk"
 KS="$BUILD/happynav.keystore"
 KS_PASS="change-me"
 KS_ALIAS="happynav"
@@ -97,7 +97,7 @@ step "1/8 aapt2 compile + link"
   --java "$GEN" \
   --min-sdk-version 24 \
   --target-sdk-version 34 \
-  --version-code 8 --version-name "1.7" \
+  --version-code 9 --version-name "1.8" \
   "$BUILD/res.zip"
 echo "base.apk: $(du -h "$BUILD/base.apk" | cut -f1)"
 

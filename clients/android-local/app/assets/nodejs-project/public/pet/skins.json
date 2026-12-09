@@ -1,0 +1,58 @@
+{
+  "version": 1,
+  "default": "yuyu",
+  "skins": [
+    {
+      "id": "yuyu",
+      "name": "与鱼",
+      "license": "站点自有（AI 图像生成）",
+      "source": "AI 图像生成后人工挑选，母版在 docs/pet/yuyu/",
+      "states": {
+        "idle": "/pet/yuyu/idle.webp",
+        "talk": "/pet/yuyu/talk.webp",
+        "happy": "/pet/yuyu/happy.webp"
+      },
+      "avatar": "/pet/yuyu/avatar.webp",
+      "portrait": "/pet/yuyu/portrait.webp"
+    },
+    {
+      "id": "whale",
+      "name": "小鲸",
+      "license": "站点自有（AI 图像生成）",
+      "source": "AI 图像生成后人工挑选，母版在 docs/pet/whale/",
+      "states": {
+        "idle": "/pet/whale/idle.webp",
+        "talk": "/pet/whale/talk.webp",
+        "happy": "/pet/whale/happy.webp"
+      },
+      "avatar": "/pet/whale/avatar.webp",
+      "portrait": "/pet/whale/portrait.webp"
+    },
+    {
+      "id": "frog",
+      "name": "奶蛙",
+      "license": "站点自有（AI 图像生成）",
+      "source": "AI 图像生成后人工挑选，母版在 docs/pet/frog/",
+      "states": {
+        "idle": "/pet/frog/idle.webp",
+        "talk": "/pet/frog/talk.webp",
+        "happy": "/pet/frog/happy.webp"
+      },
+      "avatar": "/pet/frog/avatar.webp",
+      "portrait": "/pet/frog/portrait.webp"
+    },
+    {
+      "id": "tuanzi",
+      "name": "团子",
+      "license": "站点自有（AI 图像生成）",
+      "source": "AI 图像生成后人工挑选，母版在 docs/pet/tuanzi/",
+      "states": {
+        "idle": "/pet/tuanzi/idle.webp",
+        "talk": "/pet/tuanzi/talk.webp",
+        "happy": "/pet/tuanzi/happy.webp"
+      },
+      "avatar": "/pet/tuanzi/avatar.webp",
+      "portrait": "/pet/tuanzi/portrait.webp"
+    }
+  ]
+}

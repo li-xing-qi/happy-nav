@@ -6,7 +6,7 @@
 
 - 包名：`com.happynav.local`
 - 运行时：nodejs-mobile **v18.20.4**（arm64-v8a / armeabi-v7a / x86_64 三 ABI 单包）
-- 版本：**1.7.0**（versionCode 8；页面 / 万象牌 / 与鱼 / 心有灵犀 / 海龟汤 / 猜词 / 并肩割草 / 四层记忆 / 语音消息 / 后台常驻 / 消息通知）
+- 版本：**1.8.0**（versionCode 9；页面 / 万象牌 / 与鱼 / 心有灵犀 / 海龟汤 / 猜词 / 并肩割草 / 四层记忆 / 语音消息 / 后台常驻 / 消息通知）
 - 与 `clients/android/`（套壳指向线上服务器的版本）**完全独立**：这个是把服务端
   整套搬进手机跑。
 
@@ -137,7 +137,7 @@ cd clients/android-local
 bash build.sh
 ```
 
-产物：`build/happy-nav-local-1.7.apk`（三 ABI 的 libnode.so 一起打包，约 230MB）。
+产物：`build/happy-nav-local-1.8.apk`（三 ABI 的 libnode.so 一起打包，约 230MB）。
 
 自签名说明：`build.sh` 顶部的 `KS_PASS` / `KS_ALIAS` 与 `build/happynav.keystore`
 是**示例口令、别名与调试用 keystore，不是真实凭据，也不随仓库发布**（`build/`
@@ -145,7 +145,7 @@ bash build.sh
 keystore**；这里的产物只适合自己装机，不要拿去上架。
 
 ```bash
-adb install -r build/happy-nav-local-1.7.apk
+adb install -r build/happy-nav-local-1.8.apk
 adb shell am start -n com.happynav.local/.MainActivity
 adb logcat -s NodeSpike NodeJS      # 看 Node 启动日志
 ```

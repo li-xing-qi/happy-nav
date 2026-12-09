@@ -39,7 +39,7 @@
     joinedAt: 0,
   };
   var es = null;
-  /* 名字统一读本机账号名，不再让用户输入 */
+  /* 名字统一读账号名；要改显示名请到「我的账号」改账号名 */
   fetch('/api/auth/me', { credentials: 'same-origin' })
     .then(function (r) { return r.json(); })
     .then(function (me) { if (me && me.ok && me.name) S.name = String(me.name).slice(0, 12); })
@@ -149,7 +149,7 @@
 
   /* ---------- 队友端全屏 ---------- */
   .coop-guest{position:fixed;inset:0;z-index:9600;display:flex;flex-direction:column;background:#070b12;
-    font:13px/1.4 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;overflow:hidden;overflow:clip}
+    font:13px/1.4 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;color:#e8eef7;overflow:hidden;overflow:clip}
   .cg-top{display:flex;align-items:center;gap:8px;
     padding:calc(env(safe-area-inset-top) + 7px) max(10px,env(safe-area-inset-right)) 7px max(10px,env(safe-area-inset-left));
     background:rgba(18,25,38,.96);border-bottom:1px solid rgba(255,255,255,.1);flex:0 0 auto}
@@ -242,7 +242,7 @@
     .cg-hp{width:140px}
     .cg-top{gap:6px}
     .cg-top .who{font-size:11px}
-    .cg-top button{padding:4px 6px;font-size:11px}
+    .cg-top button{padding:4px 6px;font-size:11px;min-height:32px}
     .cg-bottom{padding:8px 8px calc(env(safe-area-inset-bottom) + 10px);gap:7px}
   }
   `;
@@ -341,7 +341,7 @@
         <p>各自用设备打开本页。一个人开房跑游戏，另一个人输入同一个房间号加入，画面和操作会同步。</p>
         <label>房间号</label>
         <input id="coopCode" maxlength="12" placeholder="例如 FISH01" autocomplete="off">
-        <p class="hint" style="margin-top:8px">名字直接跟随本机账号名。</p>
+        <p class="hint" style="margin-top:8px">名字直接跟随你的登录账号（想改显示名请到「我的账号」改账号名）。</p>
         <label>小鱼</label>
         <div class="seg" id="coopFishSeg">
           <button type="button" data-fish="0" class="on">不加入</button>
