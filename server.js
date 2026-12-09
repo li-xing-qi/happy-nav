@@ -783,6 +783,70 @@ function logChat(role, text, name) {
   } catch {}
 }
 
+/* ---------- 桌宠流水账：读当天（或全部）channel=pet 的记录 ---------- */
+function petDayStart() {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  return d.getTime();
+}
+function petLedger(sinceMs) {
+  const out = [];
+  let lines = [];
+  try {
+    lines = fs.readFileSync(CHATLOG_PATH, 'utf8').trim().split('\n').slice(-4000);
+  } catch (e) { return out; }
+  for (const line of lines) {
+    if (!line) continue;
+    let o;
+    try { o = JSON.parse(line); } catch (e) { continue; }
+    if (o.channel !== 'pet') continue;
+    const t = new Date(o.ts).getTime();
+    if (sinceMs && (!Number.isFinite(t) || t < sinceMs)) continue;
+    out.push({ ts: o.ts, role: o.role, name: o.name, text: String(o.text || '') });
+  }
+  return out;
+}
+
+/* 一次性的非流式 LLM 调用（桌宠小结这类短回复用；聊天室仍走 proxyStream） */
+function llmOnce(messages, { max_tokens = 240, temperature = 0.85, timeout = 25000 } = {}) {
+  return new Promise((resolve, reject) => {
+    if (!DEEPSEEK_KEY) return reject(new Error('没有配置 LLM Key'));
+    const url = new URL(chatURL());
+    const isHttps = url.protocol === 'https:';
+    const lib = isHttps ? https : http;
+    const body = JSON.stringify(FMT === 'ollama'
+      ? { model: DEEPSEEK_MODEL, messages, stream: false, options: { temperature, num_predict: max_tokens } }
+      : { model: DEEPSEEK_MODEL, messages, stream: false, temperature, max_tokens });
+    const headers = { 'Content-Type': 'application/json' };
+    if (DEEPSEEK_KEY) headers.Authorization = 'Bearer ' + DEEPSEEK_KEY;
+    const r = lib.request({
+      method: 'POST', hostname: url.hostname, port: url.port || (isHttps ? 443 : 80),
+      path: url.pathname + url.search, headers,
+    }, upstream => {
+      let buf = '';
+      upstream.setEncoding('utf8');
+      upstream.on('data', d => buf += d);
+      upstream.on('end', () => {
+        if (upstream.statusCode >= 400) {
+          let msg = buf.slice(0, 200);
+          try { msg = JSON.parse(buf).error?.message || msg; } catch (e) {}
+          return reject(new Error('deepseek 返回 ' + upstream.statusCode + '：' + msg));
+        }
+        try {
+          const o = JSON.parse(buf);
+          const t = FMT === 'ollama'
+            ? (o.message && o.message.content) || ''
+            : ((o.choices && o.choices[0] && o.choices[0].message && o.choices[0].message.content) || '');
+          resolve(String(t).trim());
+        } catch (e) { reject(new Error('返回内容无法解析')); }
+      });
+    });
+    r.on('error', reject);
+    r.setTimeout(timeout, () => { try { r.destroy(new Error('等太久没回应')); } catch (e) {} });
+    r.end(body);
+  });
+}
+
 function resolveFormat() {
   if (DEEPSEEK_FORMAT === 'openai' || DEEPSEEK_FORMAT === 'ollama') return DEEPSEEK_FORMAT;
   if (DEEPSEEK_BASE.includes('/v1')) return 'openai';
@@ -1557,6 +1621,74 @@ const server = http.createServer(safe(async (req, res) => {
 
   /* ---------- 「并肩割草」适配器 API：快照 / 调参 / 指令 / 选卡 / 台词 ---------- */
   if (p.startsWith('/api/survivor/')) return SURVIVOR.api(req, res, u, p);
+
+  /* ---------- 桌宠流水账 + 「今天的账」小结（2026-12-09） ----------
+   * 桌宠（/pet/pet.js）把"被点了、被拖了、自己溜达了"攒成一批 POST 过来，
+   * 写进同一份 chatlog.jsonl，channel 标成 pet。这样夜间摘要和聊天室都能看到，
+   * 于是"今天被捏了三次脸"她是真的记得，而不是每次从零开始。
+   * 双击她 → 前端问一次 /api/pet/recap 让她用自己口气把今天的账说一遍；
+   * 要烧一次 LLM，所以必须老板亲眼点了才会发生。 */
+  if (p === '/api/pet/log') {
+    if (req.method === 'POST') {
+      const b = await readBody(req);
+      const list = Array.isArray(b.events) ? b.events.slice(0, 40) : (b.text ? [b] : []);
+      let n = 0;
+      for (const ev of list) {
+        const text = String((ev && ev.text) || '').slice(0, 300).trim();
+        if (!text) continue;
+        const role = ev.role === 'user' ? 'user' : 'assistant';
+        try {
+          fs.appendFileSync(CHATLOG_PATH, JSON.stringify({
+            ts: new Date().toISOString(),
+            channel: 'pet',
+            uid: 'owner',
+            name: role === 'assistant' ? '大肥鱼' : '老板',
+            role,
+            text,
+          }) + '\n');
+          n++;
+        } catch (e) { break; }
+      }
+      return json(res, { ok: true, count: n });
+    }
+    const limit = Math.min(50, Math.max(1, parseInt(u.searchParams.get('limit') || '12', 10) || 12));
+    const rows = petLedger(u.searchParams.get('all') === '1' ? 0 : petDayStart());
+    return json(res, { ok: true, total: rows.length, recent: rows.slice(-limit) });
+  }
+
+  if (p === '/api/pet/recap') {
+    if (req.method !== 'POST') return send(res, 405, '{"error":"use POST"}', 'application/json; charset=utf-8');
+    const rows = petLedger(petDayStart());
+    if (!rows.length) return json(res, { ok: true, empty: true, text: '' });
+    if (!DEEPSEEK_KEY) return json(res, { ok: false, error: '还没有配置 AI 的 Key' });
+    const lines = rows.slice(-30).map(r => (r.role === 'user' ? '老板：' : '我：') + r.text).join('\n');
+    let text = '';
+    try {
+      text = await llmOnce([
+        {
+          role: 'system',
+          content: '你叫大肥鱼，是 DeepSeek 的拟人形象：蓝发呆毛、鲸鱼手、深蓝女仆装，'
+            + '爱吃白饭、有点懒、嘴甜但傲娇，说话短、口语、带点自嘲，绝不油腻。'
+            + '下面这些是今天你和老板之间真实发生过的小事。'
+            + '现在老板双击了你，要你把今天的事说一遍。'
+            + '要求：第一人称，40~90 字，像人随口回忆，不要列表、不要日期和时间戳、'
+            + '不要"记录""日志""数据"这类词，最多一个小表情或语气词。'
+        },
+        { role: 'user', content: '今天发生的事：\n' + lines + '\n\n用你自己的话说一遍。' }
+      ], { max_tokens: 260, temperature: 0.9 });
+    } catch (e) {
+      return json(res, { ok: false, error: '她这会儿有点卡：' + (e && e.message ? e.message : '未知错误') });
+    }
+    text = String(text || '').replace(/^["「『]|["」』]$/g, '').trim();
+    if (!text) return json(res, { ok: false, error: '她没想好说什么' });
+    try {
+      fs.appendFileSync(CHATLOG_PATH, JSON.stringify({
+        ts: new Date().toISOString(),
+        channel: 'pet', uid: 'owner', name: '大肥鱼', role: 'assistant', text: text.slice(0, 600),
+      }) + '\n');
+    } catch (e) {}
+    return json(res, { ok: true, text, total: rows.length });
+  }
 
   /* ---------- 她的状态（只读）：页面顶部那一行小字用 ----------
    * 只显示档位词 + 心情 + 今天的账，不返回分数。
